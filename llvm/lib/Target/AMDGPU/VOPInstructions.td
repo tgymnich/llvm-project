@@ -6,6 +6,20 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Pipe a VALU completes on with gfx125x. It orders the VA_VDST decrements.
+class VALUCompletionGroup;
+def CompletionCoreSide : VALUCompletionGroup;
+def CompletionTrans : VALUCompletionGroup;
+def CompletionDP : VALUCompletionGroup;
+def CompletionXDL : VALUCompletionGroup;
+def CompletionUnordered : VALUCompletionGroup;
+// DP-MACC with full-rate 64-bit ops, side MACC otherwise.
+def CompletionDPOrCoreSide : VALUCompletionGroup;
+
+def VALUCompletionGroup : GenericEnum {
+  let FilterClass = "VALUCompletionGroup";
+}
+
 // dummies for outer let
 class LetDummies {
   bit TRANS;
@@ -23,6 +37,7 @@ class LetDummies {
   bits<2> CoexecOlder;
   bits<2> CoexecYounger64BitAndMul32;
   bits<2> CoexecOlder64BitAndMul32;
+  VALUCompletionGroup GFX125xCompletion;
   Predicate SubtargetPredicate;
   string Constraints;
   string DisableEncoding;
@@ -96,6 +111,9 @@ class VOP_Pseudo <string opName, string suffix, VOPProfile P, dag outs, dag ins,
                            !ne(CoexecOlder, CoexecB),
                            !ne(CoexecYounger64BitAndMul32, CoexecB),
                            !ne(CoexecOlder64BitAndMul32, CoexecB));
+  VALUCompletionGroup GFX125xCompletion =
+    !if(IsDPMACCInstruction, CompletionDP, CompletionCoreSide);
+  bit HasGFX125xCompletion = !ne(GFX125xCompletion, CompletionCoreSide);
   VOPProfile Pfl = P;
 
   string AsmOperands;
@@ -2542,6 +2560,17 @@ def VOPCoexecClassTable : GenericTable {
 
   let PrimaryKey = ["Opcode"];
   let PrimaryKeyName = "getVOPCoexecClassInfo";
+}
+
+def GFX125xCompletionTable : GenericTable {
+  let FilterClass = "VOP_Pseudo";
+  let FilterClassField = "HasGFX125xCompletion";
+  let CppTypeName = "GFX125xCompletionInfo";
+  let Fields = ["Opcode", "GFX125xCompletion"];
+  string TypeOf_GFX125xCompletion = "VALUCompletionGroup";
+
+  let PrimaryKey = ["Opcode"];
+  let PrimaryKeyName = "getGFX125xCompletionInfo";
 }
 
 def VOP3PHasNoOpSelHiTable : GenericTable {
