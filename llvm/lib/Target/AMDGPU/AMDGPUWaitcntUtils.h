@@ -45,6 +45,15 @@ enum InstCounterType {
   NUM_INST_CNTS = NUM_EXPERT_INST_CNTS
 };
 
+enum VaVdstPipe {
+  VaVdstCSMACC,
+  VaVdstDPMACC,
+  VaVdstTRANS,
+  VaVdstXDL,
+  VaVdstUnordered,
+  NumVaVdstPipes
+};
+
 StringLiteral getInstCounterName(InstCounterType T);
 
 // Return an iterator over all counters between LOAD_CNT (the first counter)
@@ -107,8 +116,8 @@ public:
   // gfx12+ constructor.
   Waitcnt(unsigned LoadCnt, unsigned ExpCnt, unsigned DsCnt, unsigned StoreCnt,
           unsigned SampleCnt, unsigned BvhCnt, unsigned KmCnt, unsigned XCnt,
-          unsigned AsyncCnt, unsigned TensorCnt, unsigned VaVdstRd,
-          unsigned VaVdstWr, unsigned VmVsrc)
+          unsigned AsyncCnt, unsigned TensorCnt, unsigned VaVdst,
+          unsigned VmVsrc)
       : Waitcnt() {
     Cnt[LOAD_CNT] = LoadCnt;
     Cnt[DS_CNT] = DsCnt;
@@ -120,9 +129,17 @@ public:
     Cnt[X_CNT] = XCnt;
     Cnt[ASYNC_CNT] = AsyncCnt;
     Cnt[TENSOR_CNT] = TensorCnt;
-    Cnt[VA_VDST_RD] = VaVdstRd;
-    Cnt[VA_VDST_WR] = VaVdstWr;
+    setVaVdst(VaVdst);
     Cnt[VM_VSRC] = VmVsrc;
+  }
+
+  unsigned getVaVdst() const {
+    return std::min(Cnt[VA_VDST_RD], Cnt[VA_VDST_WR]);
+  }
+
+  void setVaVdst(unsigned Val) {
+    Cnt[VA_VDST_RD] = Val;
+    Cnt[VA_VDST_WR] = Val;
   }
 
   bool hasWait() const {
@@ -148,8 +165,7 @@ public:
   bool hasWaitStoreCnt() const { return Cnt[STORE_CNT] != ~0u; }
 
   bool hasWaitDepctr() const {
-    return Cnt[VA_VDST_RD] != ~0u || Cnt[VA_VDST_WR] != ~0u ||
-           Cnt[VM_VSRC] != ~0u;
+    return getVaVdst() != ~0u || Cnt[VM_VSRC] != ~0u;
   }
 
   Waitcnt combined(const Waitcnt &Other) const {
