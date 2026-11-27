@@ -422,6 +422,9 @@ public:
                        MachineBasicBlock::instr_iterator It,
                        MachineBasicBlock &Block, WaitcntBrackets &ScoreBrackets,
                        MachineInstr *OldWaitcntInstr);
+  // How a VALU behaves when EXEC is zero.
+  enum class ZeroExecIssue { Skipped, Issued, IssuedAccessingVGPRs };
+  ZeroExecIssue getZeroExecIssue(const MachineInstr &MI) const;
   void updateEventWaitcntAfter(MachineInstr &Inst,
                                WaitcntBrackets *ScoreBrackets);
   bool isNextENDPGM(MachineBasicBlock::instr_iterator It,
@@ -573,6 +576,7 @@ public:
   void applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count);
   void applyWaitcnt(const AMDGPU::Waitcnt &Wait, AMDGPU::InstCounterType T);
   void updateByEvent(HWEvents E, MachineInstr &MI);
+  void recordExecWrite();
   void recordAsyncMark(MachineInstr &MI, AMDGPU::AsyncStages Stages);
 
   HWEvents getPendingEvents() const { return PendingEvents; }
@@ -729,13 +733,22 @@ private:
           ScoreUBs[AMDGPU::EXP_CNT] - getLimit(AMDGPU::EXP_CNT);
   }
 
-  void setRegScore(MCRegister Reg, AMDGPU::InstCounterType T, unsigned Val) {
+  void setRegScore(MCRegister Reg, AMDGPU::InstCounterType T, unsigned Val,
+                   bool NoVALUCredit = false) {
     const SIRegisterInfo &TRI = Context->TRI;
     if (Reg == AMDGPU::SCC) {
       SCCScore = Val;
     } else if (TRI.isVectorRegister(Context->MRI, Reg)) {
       for (MCRegUnit RU : regunits(Reg)) {
         auto &Info = VMem[toVMEMID(RU)];
+        if (T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR) {
+          // A skipped VALU does not complete the older access.
+          auto &Set = Uncredited[T == AMDGPU::VA_VDST_WR];
+          if (NoVALUCredit)
+            Set.insert(toVMEMID(RU));
+          else if (Info.Scores[T] <= getScoreLB(T))
+            Set.erase(toVMEMID(RU));
+        }
         Info.Scores[T] = Val;
         if (T == AMDGPU::VA_VDST_WR)
           Info.OrderedXDLCountAtWrite = OrderedXDLCount;
@@ -753,7 +766,8 @@ private:
   }
 
   void setScoreByOperand(const MachineOperand &Op,
-                         AMDGPU::InstCounterType CntTy, unsigned Val);
+                         AMDGPU::InstCounterType CntTy, unsigned Val,
+                         bool NoVALUCredit = false);
 
   const SIInsertWaitcnts *Context;
 
@@ -826,6 +840,11 @@ private:
   };
 
   DenseMap<VMEMID, VMEMInfo> VMem; // VGPR + LDS DMA
+  // VGPR units whose pending VA_VDST_RD/WR access is not credited by VALUs
+  // that may be skipped, because that access was issued regardless. Its score
+  // advances with every such VALU, so only always-issued VALUs and ordered XDL
+  // writes credit it.
+  SmallDenseSet<VMEMID, 8> Uncredited[2];
   DenseMap<MCRegUnit, SGPRInfo> SGPRs;
 
   // Reg score for SCC.
@@ -879,8 +898,8 @@ public:
 
 void WaitcntBrackets::setScoreByOperand(const MachineOperand &Op,
                                         AMDGPU::InstCounterType CntTy,
-                                        unsigned Score) {
-  setRegScore(Op.getReg().asMCReg(), CntTy, Score);
+                                        unsigned Score, bool NoVALUCredit) {
+  setRegScore(Op.getReg().asMCReg(), CntTy, Score, NoVALUCredit);
 }
 
 // Return true if the subtarget is one that enables Point Sample Acceleration
@@ -909,6 +928,15 @@ bool WaitcntBrackets::hasPointSamplePendingVmemTypes(const MachineInstr &MI,
     return false;
 
   return hasDifferentVGPRPendingEvents(Reg, HWEvents::VMEM_READ_ACCESS);
+}
+
+// VALUs issued after an EXEC write may be skipped, so they cannot credit
+// accesses that are already pending.
+void WaitcntBrackets::recordExecWrite() {
+  for (auto T : {AMDGPU::VA_VDST_RD, AMDGPU::VA_VDST_WR})
+    for (auto &[ID, Info] : VMem)
+      if (Info.Scores[T] > getScoreLB(T))
+        Uncredited[T == AMDGPU::VA_VDST_WR].insert(ID);
 }
 
 void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
@@ -1035,6 +1063,22 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
     }
   } else if (T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR ||
              T == AMDGPU::VM_VSRC) {
+    bool IsVAVDST = T != AMDGPU::VM_VSRC;
+    using ZeroExecIssue = SIInsertWaitcnts::ZeroExecIssue;
+    ZeroExecIssue Issue =
+        IsVAVDST ? Context->getZeroExecIssue(Inst) : ZeroExecIssue::Skipped;
+    if (IsVAVDST && Issue == ZeroExecIssue::Skipped) {
+      // \p Inst may be skipped, so advance the uncredited accesses with it
+      // and drop the completed ones.
+      Uncredited[T == AMDGPU::VA_VDST_WR].remove_if([&](VMEMID ID) {
+        auto It = VMem.find(ID);
+        if (It == VMem.end() || It->second.Scores[T] <= getScoreLB(T))
+          return true;
+        It->second.Scores[T] += Increment;
+        return false;
+      });
+    }
+
     // Match the score to the VGPR destination or source registers as
     // appropriate
     for (const MachineOperand &Op : Inst.operands()) {
@@ -1049,8 +1093,10 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
       if (T == AMDGPU::VM_VSRC && Op.isDef())
         continue;
 
+      // Later VALUs may be skipped while \p Inst is not.
       if (TRI.isVectorRegister(Context->MRI, Op.getReg()))
-        setScoreByOperand(Op, T, CurrScore);
+        setScoreByOperand(Op, T, CurrScore,
+                          Issue == ZeroExecIssue::IssuedAccessingVGPRs);
     }
   } else /* LGKM_CNT || EXP_CNT || VS_CNT || NUM_INST_CNTS */ {
     // Match the score to the destination registers.
@@ -2823,12 +2869,42 @@ bool SIInsertWaitcnts::insertForcedWaitAfter(MachineInstr &Inst,
   return Result;
 }
 
+// VALUs that write an SGPR, VCC or NULL are issued but access VGPRs per lane,
+// so they access none when EXEC is zero. V_CMPX is skipped.
+SIInsertWaitcnts::ZeroExecIssue
+SIInsertWaitcnts::getZeroExecIssue(const MachineInstr &MI) const {
+  if (SIInstrInfo::isWMMA(MI) || SIInstrInfo::isSWMMAC(MI))
+    return ZeroExecIssue::IssuedAccessingVGPRs;
+  switch (MI.getOpcode()) {
+  case AMDGPU::V_READLANE_B32:
+  case AMDGPU::V_READFIRSTLANE_B32:
+  case AMDGPU::V_WRITELANE_B32:
+    return ZeroExecIssue::IssuedAccessingVGPRs;
+  case AMDGPU::V_NOP_e32:
+  case AMDGPU::V_NOP_e64:
+    return ZeroExecIssue::Issued;
+  default:
+    break;
+  }
+  if (MI.modifiesRegister(AMDGPU::EXEC, &TRI))
+    return ZeroExecIssue::Skipped;
+  return any_of(MI.all_defs(),
+                [&](const MachineOperand &Op) {
+                  return TRI.isSGPRReg(MRI, Op.getReg());
+                })
+             ? ZeroExecIssue::Issued
+             : ZeroExecIssue::Skipped;
+}
+
 void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
                                                WaitcntBrackets *ScoreBrackets) {
 
   HWEvents InstEvents = AMDGPU::getEventsFor(Inst, ST, IsExpertMode, TgSplit);
   for (HWEvents E : InstEvents)
     ScoreBrackets->updateByEvent(E, Inst);
+
+  if (IsExpertMode && Inst.modifiesRegister(AMDGPU::EXEC, &TRI))
+    ScoreBrackets->recordExecWrite();
 
   if (TII.isDS(Inst) && TII.usesLGKM_CNT(Inst)) {
     if (TII.isAlwaysGDS(Inst.getOpcode()) ||
@@ -3035,6 +3111,19 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
                                 : (MyPending ? MyCount : OtherCount);
         StrictDom |= MyPending && NewCount < MyCount;
         Info.OrderedXDLCountAtWrite = OrderedXDLCount - NewCount;
+      }
+      if (T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR) {
+        // The merged access is uncredited if it is on either path.
+        bool IsWrite = T == AMDGPU::VA_VDST_WR;
+        bool Mine =
+            Info.Scores[T] > M.OldLB && Uncredited[IsWrite].contains(RegID);
+        bool Others =
+            OtherScore > M.OtherLB && Other.Uncredited[IsWrite].contains(RegID);
+        StrictDom |= Others && !Mine;
+        if (Others)
+          Uncredited[IsWrite].insert(RegID);
+        else if (!Mine)
+          Uncredited[IsWrite].erase(RegID);
       }
       StrictDom |= mergeScore(M, Info.Scores[T], OtherScore);
     }
