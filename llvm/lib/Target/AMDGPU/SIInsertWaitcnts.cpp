@@ -581,6 +581,7 @@ public:
   void recordAsyncMark(MachineInstr &MI, AMDGPU::AsyncStages Stages);
 
   HWEvents getPendingEvents() const { return PendingEvents; }
+  void setExecKnownNonZero() { ExecKnownNonZero = true; }
   bool hasPendingEvent() const { return PendingEvents.any(); }
   bool hasPendingEvent(HWEvents E) const { return PendingEvents.contains(E); }
   bool hasPendingEvent(AMDGPU::InstCounterType T) const {
@@ -846,6 +847,8 @@ private:
   // advances with every such VALU, so only always-issued VALUs and ordered XDL
   // writes credit it.
   SmallDenseSet<VMEMID, 8> Uncredited[2];
+  // In a kernel, no EXEC write that may produce zero has been seen yet.
+  bool ExecKnownNonZero = false;
   DenseMap<MCRegUnit, SGPRInfo> SGPRs;
 
   // Reg score for SCC.
@@ -934,6 +937,7 @@ bool WaitcntBrackets::hasPointSamplePendingVmemTypes(const MachineInstr &MI,
 // VALUs issued after an EXEC write may be skipped, so they cannot credit
 // accesses that are already pending.
 void WaitcntBrackets::recordExecWrite() {
+  ExecKnownNonZero = false;
   for (auto T : {AMDGPU::VA_VDST_RD, AMDGPU::VA_VDST_WR})
     for (auto &[ID, Info] : VMem)
       if (Info.Scores[T] > getScoreLB(T))
@@ -1097,7 +1101,8 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
       // Later VALUs may be skipped while \p Inst is not.
       if (TRI.isVectorRegister(Context->MRI, Op.getReg()))
         setScoreByOperand(Op, T, CurrScore,
-                          Issue == ZeroExecIssue::IssuedAccessingVGPRs);
+                          !ExecKnownNonZero &&
+                              Issue == ZeroExecIssue::IssuedAccessingVGPRs);
     }
   } else /* LGKM_CNT || EXP_CNT || VS_CNT || NUM_INST_CNTS */ {
     // Match the score to the destination registers.
@@ -3065,7 +3070,8 @@ bool WaitcntBrackets::mergeAsyncMarks(AMDGPU::AsyncStages Stage,
 /// Returns whether the merge resulted in a change that requires tighter waits
 /// (i.e. the merged brackets strictly dominate the original brackets).
 bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
-  bool StrictDom = false;
+  bool StrictDom = ExecKnownNonZero && !Other.ExecKnownNonZero;
+  ExecKnownNonZero &= Other.ExecKnownNonZero;
 
   // Check if "other" has keys we don't have, and create default entries for
   // those. If they remain empty after merging, we will clean it up after.
@@ -3790,6 +3796,15 @@ bool SIInsertWaitcnts::run() {
     Modified = true;
   }
 
+  // Waves are launched with a nonzero EXEC. A block that may clear this fact
+  // must reach its successors even with nothing pending.
+  const bool TrackExecNonZero = IsExpertMode && MFI->isEntryFunction();
+  if (TrackExecNonZero) {
+    auto KernelInitialState = std::make_unique<WaitcntBrackets>(this);
+    KernelInitialState->setExecKnownNonZero();
+    BlockInfos[&EntryBB].Incoming = std::move(KernelInitialState);
+  }
+
   // Keep iterating over the blocks in reverse post order, inserting and
   // updating s_waitcnt where needed, until a fix point is reached.
   for (auto *MBB : ReversePostOrderTraversal<MachineFunction *>(&MF))
@@ -3829,7 +3844,7 @@ bool SIInsertWaitcnts::run() {
       Modified |= insertWaitcntInBlock(MF, *MBB, *Brackets);
       BI.Dirty = false;
 
-      if (Brackets->hasPendingEvent()) {
+      if (Brackets->hasPendingEvent() || TrackExecNonZero) {
         BlockInfo *MoveBracketsToSucc = nullptr;
         for (MachineBasicBlock *Succ : MBB->successors()) {
           auto *SuccBII = BlockInfos.find(Succ);
