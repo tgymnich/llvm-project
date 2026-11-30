@@ -424,6 +424,9 @@ public:
                        MachineInstr *OldWaitcntInstr);
   void updateEventWaitcntAfter(MachineInstr &Inst,
                                WaitcntBrackets *ScoreBrackets);
+  bool accessesVGPRsAtZeroExec(const MachineInstr &MI) const;
+  bool isSkippedAtZeroExec(const MachineInstr &MI) const;
+  bool mayWriteZeroExec(const MachineInstr &MI) const;
   bool isNextENDPGM(MachineBasicBlock::instr_iterator It,
                     MachineBasicBlock *Block) const;
   bool insertForcedWaitAfter(MachineInstr &Inst, MachineBasicBlock &Block,
@@ -575,6 +578,13 @@ public:
   void updateByEvent(HWEvents E, MachineInstr &MI);
   void recordAsyncMark(MachineInstr &MI, AMDGPU::AsyncStages Stages);
 
+  bool execMayBeZero() const { return ExecMayBeZero; }
+  void setExecMayBeZero() { ExecMayBeZero = true; }
+  // Record an EXEC write that may turn a nonzero EXEC into zero.
+  void recordZeroExecWrite() {
+    ExecMayBeZero = true;
+    ZeroExecAccessScore = getScoreUB(AMDGPU::VA_VDST_WR);
+  }
   HWEvents getPendingEvents() const { return PendingEvents; }
   bool hasPendingEvent() const { return PendingEvents.any(); }
   bool hasPendingEvent(HWEvents E) const { return PendingEvents.contains(E); }
@@ -772,6 +782,12 @@ private:
   // Number of VA_VDST ordered XDL writes issued so far. Only differences
   // between values are meaningful, so unsigned wraparound is harmless.
   unsigned OrderedXDLCount = 0;
+  // Whether EXEC may be zero, so that VALUs may be skipped.
+  bool ExecMayBeZero = false;
+  // VA_VDST score of the newest access that may happen with a different EXEC
+  // than the current one or with EXEC zero. VALUs that may be skipped can
+  // credit only newer accesses.
+  unsigned ZeroExecAccessScore = 0;
 
   // The score tracking logic is fragmented as follows:
   // - VMem: VGPR RegUnits and LDS DMA IDs, see the VMEMID encoding.
@@ -925,14 +941,22 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
     // two VOP3P instructions and increments VA_VDST twice.
     Increment = 2;
   }
+  bool IsVAVDST = T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR;
+  // A VALU that may be skipped must not credit an older access that does not
+  // imply that it is issued, so it shares the score of the newest access.
+  if (IsVAVDST && ExecMayBeZero && ZeroExecAccessScore > getScoreLB(T) &&
+      Context->isSkippedAtZeroExec(Inst))
+    Increment = 0;
   unsigned CurrScore = UB + Increment;
-  if (CurrScore <= UB)
+  if (Increment && CurrScore <= UB)
     report_fatal_error("InsertWaitcnt score wraparound");
   // PendingEvents and ScoreUB need to be update regardless if this event
   // changes the score of a register or not.
   // Examples including vm_cnt when buffer-store or lgkm_cnt when send-message.
   PendingEvents |= E;
   setScoreUB(T, CurrScore);
+  if (IsVAVDST && ExecMayBeZero && Context->accessesVGPRsAtZeroExec(Inst))
+    ZeroExecAccessScore = CurrScore;
 
   // Count this write before recording its own destination, so the
   // destination does not count itself. A VOP3PX2 WMMA counts once even though
@@ -2823,6 +2847,59 @@ bool SIInsertWaitcnts::insertForcedWaitAfter(MachineInstr &Inst,
   return Result;
 }
 
+// Whether \p MI is a VALU that accesses VGPRs even when EXEC is zero. Other
+// VALUs access VGPRs per lane.
+bool SIInsertWaitcnts::accessesVGPRsAtZeroExec(const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  case AMDGPU::V_READLANE_B32:
+  case AMDGPU::V_READFIRSTLANE_B32:
+  case AMDGPU::V_WRITELANE_B32:
+    return true;
+  default:
+    return SIInstrInfo::isWMMA(MI) || SIInstrInfo::isSWMMAC(MI);
+  }
+}
+
+// Whether \p MI is a VALU that is not issued when EXEC is zero.
+bool SIInsertWaitcnts::isSkippedAtZeroExec(const MachineInstr &MI) const {
+  if (!TII.isVALU(MI, /*AllowLDSDMA=*/false) || accessesVGPRsAtZeroExec(MI) ||
+      MI.getOpcode() == AMDGPU::V_NOP_e32 ||
+      MI.getOpcode() == AMDGPU::V_NOP_e64)
+    return false;
+  if (MI.modifiesRegister(AMDGPU::EXEC, &TRI))
+    return true;
+  return none_of(MI.all_defs(), [&](const MachineOperand &Op) {
+    return TRI.isSGPRReg(MRI, Op.getReg());
+  });
+}
+
+// Whether \p MI may turn a nonzero EXEC into zero.
+bool SIInsertWaitcnts::mayWriteZeroExec(const MachineInstr &MI) const {
+  if (!MI.modifiesRegister(AMDGPU::EXEC, &TRI))
+    return false;
+  switch (MI.getOpcode()) {
+  case AMDGPU::S_MOV_B32:
+  case AMDGPU::S_MOV_B64: {
+    const MachineOperand &Src = MI.getOperand(1);
+    return !Src.isImm() || Src.getImm() == 0;
+  }
+  case AMDGPU::S_OR_SAVEEXEC_B32:
+  case AMDGPU::S_OR_SAVEEXEC_B64:
+    return false;
+  case AMDGPU::S_OR_B32:
+  case AMDGPU::S_OR_B64:
+  case AMDGPU::S_WQM_B32:
+  case AMDGPU::S_WQM_B64: {
+    Register Dst = MI.getOperand(0).getReg();
+    return none_of(MI.explicit_uses(), [&](const MachineOperand &Op) {
+      return Op.isReg() && Op.getReg() == Dst;
+    });
+  }
+  default:
+    return true;
+  }
+}
+
 void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
                                                WaitcntBrackets *ScoreBrackets) {
 
@@ -2961,7 +3038,8 @@ bool WaitcntBrackets::mergeAsyncMarks(AMDGPU::AsyncStages Stage,
 /// Returns whether the merge resulted in a change that requires tighter waits
 /// (i.e. the merged brackets strictly dominate the original brackets).
 bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
-  bool StrictDom = false;
+  bool StrictDom = Other.ExecMayBeZero && !ExecMayBeZero;
+  ExecMayBeZero |= Other.ExecMayBeZero;
 
   // Check if "other" has keys we don't have, and create default entries for
   // those. If they remain empty after merging, we will clean it up after.
@@ -3002,6 +3080,10 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
 
     if (T == AMDGPU::X_CNT)
       StrictDom |= mergeScore(M, LastXcntOnlyVmem, Other.LastXcntOnlyVmem);
+
+    if (T == AMDGPU::VA_VDST_WR)
+      StrictDom |=
+          mergeScore(M, ZeroExecAccessScore, Other.ZeroExecAccessScore);
 
     if (T == AMDGPU::DS_CNT) {
       StrictDom |= mergeScore(M, LastFlatDsCnt, Other.LastFlatDsCnt);
@@ -3258,6 +3340,8 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
     }
 
     updateEventWaitcntAfter(Inst, &ScoreBrackets);
+    if (IsExpertMode && mayWriteZeroExec(Inst))
+      ScoreBrackets.recordZeroExecWrite();
 
     // Note: insertForcedWaitAfter() may add instrs after Iter that need to be
     // visited by the loop.
@@ -3673,6 +3757,14 @@ bool SIInsertWaitcnts::run() {
     Modified = true;
   }
 
+  // EXEC is nonzero at kernel entry but may be zero on entry to a function.
+  if (IsExpertMode && !MFI->isEntryFunction()) {
+    auto &Incoming = BlockInfos[&EntryBB].Incoming;
+    if (!Incoming)
+      Incoming = std::make_unique<WaitcntBrackets>(this);
+    Incoming->setExecMayBeZero();
+  }
+
   // Keep iterating over the blocks in reverse post order, inserting and
   // updating s_waitcnt where needed, until a fix point is reached.
   for (auto *MBB : ReversePostOrderTraversal<MachineFunction *>(&MF))
@@ -3712,7 +3804,7 @@ bool SIInsertWaitcnts::run() {
       Modified |= insertWaitcntInBlock(MF, *MBB, *Brackets);
       BI.Dirty = false;
 
-      if (Brackets->hasPendingEvent()) {
+      if (Brackets->hasPendingEvent() || Brackets->execMayBeZero()) {
         BlockInfo *MoveBracketsToSucc = nullptr;
         for (MachineBasicBlock *Succ : MBB->successors()) {
           auto *SuccBII = BlockInfos.find(Succ);
