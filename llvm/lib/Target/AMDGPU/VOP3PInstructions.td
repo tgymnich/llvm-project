@@ -2080,6 +2080,11 @@ class WMMAInstInfo<VOP3PWMMA_Profile WMMAProfile> {
   code CoExecVariant = WMMAProfile.CoExecVariant;
 }
 
+class WMMARealInstInfo<VOP3PWMMA_Profile Profile, string Pseudo>
+    : WMMAInstInfo<Profile> {
+  let is_wmma_xdl = !cast<WMMAInstInfo>(Pseudo).is_wmma_xdl;
+}
+
 multiclass WMMAInstGFX12<string Instr, VOP3PWMMA_Profile WMMAProfile, string PseudoInstrSuffix, bit DiffVdstSrc2 = 0> {
 
   defvar WMMAConstraints2Addr = !if(DiffVdstSrc2, "@earlyclobber $vdst", "@earlyclobber $vdst,$vdst = $src2");
@@ -2679,7 +2684,8 @@ multiclass VOP3P_Real_WMMA_gfx1170_gfx12w64 <bits<8> op, VOP3PWMMA_Profile WMMAP
 
 multiclass VOP3P_Real_WMMA_gfx1250 <bits<8> op, VOP3PWMMA_Profile WMMAP> {
   let WaveSizePredicate = isWave32, DecoderNamespace = "GFX12" in {
-    defm _twoaddr : VOP3P_WMMA_Real_Base <GFX1250Gen, op, WMMAP>;
+    defm _twoaddr : VOP3P_WMMA_Real_Base <GFX1250Gen, op, WMMAP>,
+                    WMMARealInstInfo<WMMAP, NAME # "_twoaddr">;
   }
 }
 
@@ -2752,7 +2758,8 @@ multiclass VOP3PX2_Real_ScaledWMMA_F4<string Gen, bits<8> op, bits<8> LdScaleOp,
   defvar PS = !cast<VOP3P_Pseudo>(NAME # "_twoaddr");
   if !eq(Gen, "gfx1250") then {
     def _gfx1250 : VOP3P_Real_Gen<PS, GFX1250Gen, PS.Mnemonic>,
-                   VOP3PX2e <op, LdScaleOp, WMMAP> {
+                   VOP3PX2e <op, LdScaleOp, WMMAP>,
+                   WMMARealInstInfo<WMMAP, NAME # "_twoaddr"> {
       let PostEncoderMethod = "postEncodeVOP3<true, true, false>";
     }
   }
@@ -2765,6 +2772,7 @@ multiclass VOP3PX2_Real_ScaledWMMA<string Gen, bits<8> op, bits<8> LdScaleOp, VO
   if !eq(Gen, "gfx1250") then {
     def _gfx1250 : VOP3P_Real_Gen<PS, GFX1250Gen, asmName>,
                    VOP3PX2e <op, LdScaleOp, WMMAP>,
+                   WMMARealInstInfo<WMMAP, NAME # "_twoaddr">,
                    MFMA_F8F6F4_WithSizeTable_Helper<PS, psName # "_f8_f8_w32_" # Gen> {
       let AsmString = asmName # PS.AsmOperands;
       let PostEncoderMethod = "postEncodeVOP3<true, true, false>";
