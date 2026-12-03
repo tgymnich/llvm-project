@@ -441,6 +441,21 @@ Register InstrEmitter::ConstrainForSubReg(Register VReg, unsigned SubIdx,
   return NewReg;
 }
 
+/// Find a low subregister of the given width supported by the entire class.
+static unsigned getLowSubRegIndex(const TargetRegisterInfo &TRI,
+                                  const TargetRegisterClass &RC,
+                                  unsigned Size) {
+  if (!RC.getNumRegs())
+    return 0;
+  for (MCSubRegIndexIterator I(*RC.begin(), &TRI); I.isValid(); ++I) {
+    unsigned Idx = I.getSubRegIndex();
+    if (TRI.getSubRegIdxOffset(Idx) == 0 && TRI.getSubRegIdxSize(Idx) == Size &&
+        TRI.isSubRegValidForRegClass(&RC, Idx))
+      return Idx;
+  }
+  return 0;
+}
+
 /// EmitSubregNode - Generate machine code for subreg nodes.
 ///
 void InstrEmitter::EmitSubregNode(SDNode *Node, VRBaseMapType &VRBaseMap,
@@ -631,18 +646,30 @@ void InstrEmitter::EmitRegSequence(SDNode *Node, VRBaseMapType &VRBaseMap,
   for (unsigned i = 1; i != NumOps; ++i) {
     SDValue Op = Node->getOperand(i);
     if ((i & 1) == 0) {
-      RegisterSDNode *R = dyn_cast<RegisterSDNode>(Node->getOperand(i-1));
-      // Skip physical registers as they don't have a vreg to get and we'll
-      // insert copies for them in TwoAddressInstructionPass anyway.
+      SDValue Src = Node->getOperand(i - 1);
+      RegisterSDNode *R = dyn_cast<RegisterSDNode>(Src);
+      // Only virtual inputs can constrain the destination class.
       if (!R || !R->getReg().isPhysical()) {
         unsigned SubIdx = Op->getAsZExtVal();
-        Register SubReg = getVR(Node->getOperand(i - 1), VRBaseMap);
-        const TargetRegisterClass *TRC = MRI->getRegClass(SubReg);
-        const TargetRegisterClass *SRC =
-        TRI->getMatchingSuperRegClass(RC, TRC, SubIdx);
-        if (SRC && SRC != RC) {
-          MRI->setRegClass(NewVReg, SRC);
-          RC = SRC;
+        const TargetRegisterClass *TRC =
+            MRI->getRegClass(getVR(Src, VRBaseMap));
+        unsigned SubSize = TRI->getSubRegIdxSize(SubIdx);
+        MVT SrcVT = Src.getSimpleValueType();
+        if (SrcVT.isValid() && SrcVT != MVT::Untyped &&
+            SrcVT.getSizeInBits() == TypeSize::getFixed(SubSize) &&
+            TypeSize::isKnownGT(TRI->getRegSizeInBits(*TRC),
+                                TypeSize::getFixed(SubSize))) {
+          // The value can occupy the low bits of a wider register.
+          if (unsigned SrcIdx = getLowSubRegIndex(*TRI, *TRC, SubSize)) {
+            MIB->getOperand(MIB->getNumOperands() - 1).setSubReg(SrcIdx);
+            TRC = TRI->getSubRegisterClass(TRC, SrcIdx);
+          }
+        }
+        const TargetRegisterClass *SuperRC =
+            TRC ? TRI->getMatchingSuperRegClass(RC, TRC, SubIdx) : nullptr;
+        if (SuperRC && SuperRC != RC) {
+          MRI->setRegClass(NewVReg, SuperRC);
+          RC = SuperRC;
         }
       }
     }

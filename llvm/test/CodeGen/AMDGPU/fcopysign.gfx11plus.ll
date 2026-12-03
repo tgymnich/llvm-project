@@ -31,10 +31,10 @@ define amdgpu_kernel void @f_copy_sign (ptr addrspace(1) %a, ptr addrspace(1) %b
   ; GFX11-REAL16-NEXT:   [[GLOBAL_LOAD_SHORT_D16_SADDR_t16_1:%[0-9]+]]:vgpr_16 = GLOBAL_LOAD_SHORT_D16_SADDR_t16 [[REG_SEQUENCE1]], [[V_LSHLREV_B32_e64_]], 0, 0, implicit $exec :: (load (s16) from %ir.in.gep2, addrspace 1)
   ; GFX11-REAL16-NEXT:   [[DEF:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
   ; GFX11-REAL16-NEXT:   [[DEF1:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
-  ; GFX11-REAL16-NEXT:   [[REG_SEQUENCE3:%[0-9]+]]:vgpr_32 = REG_SEQUENCE [[GLOBAL_LOAD_SHORT_D16_SADDR_t16_1]], %subreg.lo16, [[DEF]], %subreg.hi16
+  ; GFX11-REAL16-NEXT:   [[REG_SEQUENCE3:%[0-9]+]]:vgpr_32 = REG_SEQUENCE [[GLOBAL_LOAD_SHORT_D16_SADDR_t16_1]], %subreg.lo16, [[DEF]].lo16, %subreg.hi16
   ; GFX11-REAL16-NEXT:   [[DEF2:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
   ; GFX11-REAL16-NEXT:   [[DEF3:%[0-9]+]]:sreg_32 = IMPLICIT_DEF
-  ; GFX11-REAL16-NEXT:   [[REG_SEQUENCE4:%[0-9]+]]:vgpr_32 = REG_SEQUENCE [[GLOBAL_LOAD_SHORT_D16_SADDR_t16_]], %subreg.lo16, [[DEF2]], %subreg.hi16
+  ; GFX11-REAL16-NEXT:   [[REG_SEQUENCE4:%[0-9]+]]:vgpr_32 = REG_SEQUENCE [[GLOBAL_LOAD_SHORT_D16_SADDR_t16_]], %subreg.lo16, [[DEF2]].lo16, %subreg.hi16
   ; GFX11-REAL16-NEXT:   [[S_MOV_B32_2:%[0-9]+]]:sreg_32 = S_MOV_B32 32767
   ; GFX11-REAL16-NEXT:   [[V_BFI_B32_e64_:%[0-9]+]]:vgpr_32 = V_BFI_B32_e64 [[S_MOV_B32_2]], [[REG_SEQUENCE4]], [[REG_SEQUENCE3]], implicit $exec
   ; GFX11-REAL16-NEXT:   [[COPY8:%[0-9]+]]:vgpr_16 = COPY [[V_BFI_B32_e64_]].lo16
@@ -77,6 +77,31 @@ entry:
   %sign = load half, ptr addrspace(1) %in.gep2
   %f16 = call half @llvm.copysign.f16(half %mag, half %sign)
   store half %f16, ptr addrspace(1) %out
+  ret void
+}
+
+define void @fcopysign_f16_uniform_mag(ptr addrspace(1) inreg %out, half inreg %mag, half %sign) {
+  ; GFX11-REAL16-LABEL: name: fcopysign_f16_uniform_mag
+  ; GFX11-REAL16: [[SIGN:%.+]]:vgpr_32 = COPY $vgpr0
+  ; GFX11-REAL16: [[ARG:%.+]]:sgpr_32 = COPY $sgpr2
+  ; GFX11-REAL16: [[MAG:%.+]]:sreg_32 = COPY [[ARG]]
+  ; GFX11-REAL16: [[SIGN_LO:%.+]]:vgpr_32 = REG_SEQUENCE [[SIGN]].lo16, %subreg.lo16, {{%.+}}.lo16, %subreg.hi16
+  ; GFX11-REAL16: [[MAG_LO:%.+]]:vgpr_32 = REG_SEQUENCE [[MAG]].lo16, %subreg.lo16, {{%.+}}.lo16, %subreg.hi16
+  ; GFX11-REAL16: V_BFI_B32_e64 {{%.+}}, [[MAG_LO]], [[SIGN_LO]], implicit $exec
+  %r = call half @llvm.copysign.f16(half %mag, half %sign)
+  store half %r, ptr addrspace(1) %out
+  ret void
+}
+
+define void @fcopysign_f32_uniform_sign(ptr addrspace(1) inreg %out, float %mag, half inreg %sign) {
+  ; GFX11-REAL16-LABEL: name: fcopysign_f32_uniform_sign
+  ; GFX11-REAL16: [[SIGN_ARG:%.+]]:sgpr_32 = COPY $sgpr2
+  ; GFX11-REAL16: [[EXT:%.+]]:sreg_32 = COPY [[SIGN_ARG]]
+  ; GFX11-REAL16: [[SIGN_HI:%.+]]:vgpr_32 = REG_SEQUENCE {{%.+}}.lo16, %subreg.lo16, [[EXT]].lo16, %subreg.hi16
+  ; GFX11-REAL16: V_BFI_B32_e64 {{%.+}}, {{%.+}}, [[SIGN_HI]], implicit $exec
+  %s = fpext half %sign to float
+  %r = call float @llvm.copysign.f32(float %mag, float %s)
+  store float %r, ptr addrspace(1) %out
   ret void
 }
 
