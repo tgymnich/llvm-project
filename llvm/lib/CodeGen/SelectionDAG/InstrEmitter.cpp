@@ -462,9 +462,7 @@ void InstrEmitter::EmitSubregNode(SDNode *Node, VRBaseMapType &VRBaseMap,
   }
 
   if (Opc == TargetOpcode::EXTRACT_SUBREG) {
-    // EXTRACT_SUBREG is lowered as %dst = COPY %src:sub.  There are no
-    // constraints on the %dst register, COPY can target all legal register
-    // classes.
+    // EXTRACT_SUBREG usually becomes %dst = COPY %src:sub.
     unsigned SubIdx = Node->getConstantOperandVal(1);
     const TargetRegisterClass *TRC =
       TLI->getRegClassFor(Node->getSimpleValueType(0), Node->isDivergent());
@@ -503,7 +501,19 @@ void InstrEmitter::EmitSubregNode(SDNode *Node, VRBaseMapType &VRBaseMap,
         Reg = ConstrainForSubReg(Reg, SubIdx,
                                  Node->getOperand(0).getSimpleValueType(),
                                  Node->isDivergent(), Node->getDebugLoc());
-      // Create the destreg if it is missing.
+      if (VRBase && Reg.isVirtual()) {
+        const TargetRegisterClass &SrcRC = *MRI->getRegClass(Reg);
+        TypeSize DstSize = TRI->getRegSizeInBits(*MRI->getRegClass(VRBase));
+        unsigned SubSize = TRI->getSubRegIdxSize(SubIdx);
+        // The wider destination carries the extracted value in its low bits.
+        if (TRI->getSubRegIdxOffset(SubIdx) == 0 &&
+            Node->getSimpleValueType(0).getSizeInBits() ==
+                TypeSize::getFixed(SubSize) &&
+            DstSize == TRI->getRegSizeInBits(SrcRC) &&
+            TypeSize::isKnownGT(DstSize, TypeSize::getFixed(SubSize)))
+          SubIdx = 0;
+      }
+
       if (!VRBase)
         VRBase = MRI->createVirtualRegister(TRC);
 
