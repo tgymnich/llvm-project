@@ -4962,10 +4962,47 @@ bool AMDGPUDAGToDAGISel::isVGPRImm(const SDNode * N) const {
   return !AllUsesAcceptSReg && (Limit < 10);
 }
 
+static bool foldTrue16CopyToReg(SDNode *N, SelectionDAG &DAG,
+                                const SIRegisterInfo &TRI) {
+  if (N->getOpcode() != ISD::CopyToReg)
+    return false;
+
+  SDValue Src = N->getOperand(2);
+  if (!Src.isMachineOpcode() ||
+      Src.getMachineOpcode() != TargetOpcode::EXTRACT_SUBREG ||
+      Src->getConstantOperandVal(1) != AMDGPU::lo16)
+    return false;
+
+  SDValue FullSrc = Src.getOperand(0);
+  if (!FullSrc.isMachineOpcode() ||
+      FullSrc.getMachineOpcode() != TargetOpcode::COPY_TO_REGCLASS ||
+      FullSrc->getConstantOperandVal(1) != AMDGPU::VGPR_32RegClassID)
+    return false;
+
+  Register Dst = cast<RegisterSDNode>(N->getOperand(1))->getReg();
+  if (!Dst.isVirtual())
+    return false;
+
+  const TargetRegisterClass *DstRC =
+      DAG.getMachineFunction().getRegInfo().getRegClass(Dst);
+  if (!TRI.isSGPRClass(DstRC) || TRI.getRegSizeInBits(*DstRC) != 32)
+    return false;
+
+  // A 32-bit SGPR holds the 16-bit value in its low half.
+  SmallVector<SDValue, 4> Ops(N->op_begin(), N->op_end());
+  Ops[1] = DAG.getRegister(Dst, FullSrc.getValueType());
+  Ops[2] = FullSrc;
+  if (SDNode *NewNode = DAG.UpdateNodeOperands(N, Ops); NewNode != N)
+    DAG.ReplaceAllUsesWith(N, NewNode);
+  return true;
+}
+
 void AMDGPUDAGToDAGISel::PostprocessISelDAG() {
   const AMDGPUTargetLowering& Lowering =
     *static_cast<const AMDGPUTargetLowering*>(getTargetLowering());
   bool IsModified = false;
+  const bool IsTrue16 = CurDAG->getTarget().getTargetTriple().isAMDGCN() &&
+                        Subtarget->useRealTrue16Insts();
   do {
     IsModified = false;
 
@@ -4973,6 +5010,12 @@ void AMDGPUDAGToDAGISel::PostprocessISelDAG() {
     SelectionDAG::allnodes_iterator Position = CurDAG->allnodes_begin();
     while (Position != CurDAG->allnodes_end()) {
       SDNode *Node = &*Position++;
+      if (IsTrue16 &&
+          foldTrue16CopyToReg(Node, *CurDAG, *Subtarget->getRegisterInfo())) {
+        IsModified = true;
+        continue;
+      }
+
       MachineSDNode *MachineNode = dyn_cast<MachineSDNode>(Node);
       if (!MachineNode)
         continue;
