@@ -627,8 +627,33 @@ InstructionCost GCNTTIImpl::getArithmeticInstrCost(
   case ISD::FSUB: {
     // An fabs source unpacks f32/f64 packed math; the abs itself is then free.
     bool Unpacked = hasFAbsSourceOperand(CtxI);
-    if (ST->hasAnyPackedFP32Ops() && SLT == MVT::f32 && !Unpacked)
-      NElts = (NElts + 1) / 2;
+    if (ST->hasAnyPackedFP32Ops() && SLT == MVT::f32 && !Unpacked) {
+      unsigned NumOps = divideCeil(NElts, 2);
+      // Pair-wise uniformity is only known for a single packed pair.
+      if (LT.second == MVT::v2f32 && LT.first == 1 &&
+          CostKind == TTI::TCK_RecipThroughput) {
+        auto ConstantPairCost = [&](TTI::OperandValueInfo Info,
+                                    unsigned OpIdx) {
+          if (Info.Kind != TTI::OK_NonUniformConstantValue)
+            return 0u;
+          const auto *C = OpIdx < Args.size()
+                              ? dyn_cast_if_present<Constant>(Args[OpIdx])
+                              : nullptr;
+          if (C && C->getType() == Ty) {
+            if (C->getSplatValue(/*AllowPoison=*/true))
+              return 0u;
+            // A zero high dword fits in a zero-extended literal.
+            const auto *Hi =
+                dyn_cast_if_present<ConstantFP>(C->getAggregateElement(1u));
+            if (Hi && Hi->isExactlyValue(0.0))
+              return 1u;
+          }
+          return ST->has64BitLiterals() ? 1u : 2u;
+        };
+        NumOps += ConstantPairCost(Op1Info, 0) + ConstantPairCost(Op2Info, 1);
+      }
+      return LT.first * NumOps * getFullRateInstrCost();
+    }
     if (ST->hasBF16PackedInsts() && SLT == MVT::bf16)
       NElts = (NElts + 1) / 2;
     if (SLT == MVT::f64) {
@@ -1361,24 +1386,8 @@ InstructionCost GCNTTIImpl::getVectorInstrCost(
                                        VIC);
     }
 
-    // Packed f32 pair formation for v_pk_*_f32. A constant-index insert writes
-    // one subregister, so a lane holding a computed value costs at most one
-    // v_mov_b32 at any width. A loaded lane lands in place, and arguments and
-    // constants are already in a register, so both are free. SLP prices a
-    // buildvector root with the insertelements themselves as Op1, and those
-    // lanes need no packing either. Only throughput sees the move; size-based
-    // users such as the inliner and the unroller keep inserts free.
-    auto *VecTy = dyn_cast<FixedVectorType>(ValTy);
-    const auto *InsertedInst = dyn_cast_or_null<Instruction>(Op1);
-    if (Opcode == Instruction::InsertElement && EltSize == 32 &&
-        CostKind == TTI::TCK_RecipThroughput && ST->hasAnyPackedFP32Ops() &&
-        InsertedInst && VecTy && VecTy->getElementType()->isFloatTy() &&
-        !isa<LoadInst, InsertElementInst>(InsertedInst))
-      return getFullRateInstrCost();
-
     // Extracts are just reads of a subregister, so are free. Inserts are
-    // considered free because we don't want to have any cost for scalarizing
-    // operations, and we don't have to copy into a different register class.
+    // free because the scalar producer can write directly to the subregister.
     return 0;
   }
   default:

@@ -102,6 +102,70 @@ define amdgpu_kernel void @fadd_f32() #0 {
   ret void
 }
 
+define void @fadd_f32_constants(<2 x float> %v) {
+; GFX90A-FASTF64-LABEL: 'fadd_f32_constants'
+; GFX90A-FASTF64-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %splat = fadd <2 x float> %v, splat (float 1.000000e+00)
+; GFX90A-FASTF64-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %distinct = fadd <2 x float> %v, <float 1.000000e+00, float 2.000000e+00>
+; GFX90A-FASTF64-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %zero_high = fadd <2 x float> %v, <float 1.000000e+00, float 0.000000e+00>
+; GFX90A-FASTF64-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %poison_high = fadd <2 x float> %v, <float 1.000000e+00, float poison>
+; GFX90A-FASTF64-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; NOPACKEDF32-LABEL: 'fadd_f32_constants'
+; NOPACKEDF32-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %splat = fadd <2 x float> %v, splat (float 1.000000e+00)
+; NOPACKEDF32-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %distinct = fadd <2 x float> %v, <float 1.000000e+00, float 2.000000e+00>
+; NOPACKEDF32-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %zero_high = fadd <2 x float> %v, <float 1.000000e+00, float 0.000000e+00>
+; NOPACKEDF32-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %poison_high = fadd <2 x float> %v, <float 1.000000e+00, float poison>
+; NOPACKEDF32-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX1250-LABEL: 'fadd_f32_constants'
+; GFX1250-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %splat = fadd <2 x float> %v, splat (float 1.000000e+00)
+; GFX1250-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %distinct = fadd <2 x float> %v, <float 1.000000e+00, float 2.000000e+00>
+; GFX1250-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %zero_high = fadd <2 x float> %v, <float 1.000000e+00, float 0.000000e+00>
+; GFX1250-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %poison_high = fadd <2 x float> %v, <float 1.000000e+00, float poison>
+; GFX1250-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX1251-LABEL: 'fadd_f32_constants'
+; GFX1251-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %splat = fadd <2 x float> %v, splat (float 1.000000e+00)
+; GFX1251-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %distinct = fadd <2 x float> %v, <float 1.000000e+00, float 2.000000e+00>
+; GFX1251-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %zero_high = fadd <2 x float> %v, <float 1.000000e+00, float 0.000000e+00>
+; GFX1251-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %poison_high = fadd <2 x float> %v, <float 1.000000e+00, float poison>
+; GFX1251-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX90A-FASTF64-SIZE-LABEL: 'fadd_f32_constants'
+; GFX90A-FASTF64-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %splat = fadd <2 x float> %v, splat (float 1.000000e+00)
+; GFX90A-FASTF64-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %distinct = fadd <2 x float> %v, <float 1.000000e+00, float 2.000000e+00>
+; GFX90A-FASTF64-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %zero_high = fadd <2 x float> %v, <float 1.000000e+00, float 0.000000e+00>
+; GFX90A-FASTF64-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %poison_high = fadd <2 x float> %v, <float 1.000000e+00, float poison>
+; GFX90A-FASTF64-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret void
+;
+; NOPACKEDF32-SIZE-LABEL: 'fadd_f32_constants'
+; NOPACKEDF32-SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %splat = fadd <2 x float> %v, splat (float 1.000000e+00)
+; NOPACKEDF32-SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %distinct = fadd <2 x float> %v, <float 1.000000e+00, float 2.000000e+00>
+; NOPACKEDF32-SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %zero_high = fadd <2 x float> %v, <float 1.000000e+00, float 0.000000e+00>
+; NOPACKEDF32-SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %poison_high = fadd <2 x float> %v, <float 1.000000e+00, float poison>
+; NOPACKEDF32-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret void
+;
+; GFX1250-SIZE-LABEL: 'fadd_f32_constants'
+; GFX1250-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %splat = fadd <2 x float> %v, splat (float 1.000000e+00)
+; GFX1250-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %distinct = fadd <2 x float> %v, <float 1.000000e+00, float 2.000000e+00>
+; GFX1250-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %zero_high = fadd <2 x float> %v, <float 1.000000e+00, float 0.000000e+00>
+; GFX1250-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %poison_high = fadd <2 x float> %v, <float 1.000000e+00, float poison>
+; GFX1250-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret void
+;
+; GFX1251-SIZE-LABEL: 'fadd_f32_constants'
+; GFX1251-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %splat = fadd <2 x float> %v, splat (float 1.000000e+00)
+; GFX1251-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %distinct = fadd <2 x float> %v, <float 1.000000e+00, float 2.000000e+00>
+; GFX1251-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %zero_high = fadd <2 x float> %v, <float 1.000000e+00, float 0.000000e+00>
+; GFX1251-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %poison_high = fadd <2 x float> %v, <float 1.000000e+00, float poison>
+; GFX1251-SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret void
+;
+  %splat = fadd <2 x float> %v, splat (float 1.0)
+  %distinct = fadd <2 x float> %v, <float 1.0, float 2.0>
+  %zero_high = fadd <2 x float> %v, <float 1.0, float 0.0>
+  %poison_high = fadd <2 x float> %v, <float 1.0, float poison>
+  ret void
+}
+
 define amdgpu_kernel void @fadd_f64() #0 {
 ; GFX90A-FASTF64-LABEL: 'fadd_f64'
 ; GFX90A-FASTF64-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %f64 = fadd double poison, poison
@@ -366,3 +430,9 @@ define amdgpu_kernel void @fadd_bf16() #0 {
 }
 
 attributes #0 = { nounwind }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; FASTF16: {{.*}}
+; FASTF16-SIZE: {{.*}}
+; FASTF64: {{.*}}
+; SLOWF64: {{.*}}
+; SLOWF64-SIZE: {{.*}}
