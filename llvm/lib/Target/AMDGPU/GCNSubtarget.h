@@ -538,6 +538,9 @@ public:
   }
 
   bool useVGPRIndexMode() const;
+  bool hasIndirectVGPRAccess() const {
+    return hasMovrel() || hasVGPRIndexMode();
+  }
 
   bool hasScalarCompareEq64() const {
     return getGeneration() >= VOLCANIC_ISLANDS;
