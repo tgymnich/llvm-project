@@ -17247,7 +17247,8 @@ bool SITargetLowering::shouldExpandVectorDynExt(unsigned EltSize,
                                                 unsigned NumElem,
                                                 bool IsDivergentIdx,
                                                 const GCNSubtarget *Subtarget) {
-  if (Subtarget->getCLOpts().use_divergent_register_indexing)
+  if (Subtarget->hasIndirectVGPRAccess() &&
+      Subtarget->getCLOpts().use_divergent_register_indexing)
     return false;
 
   unsigned VecSize = EltSize * NumElem;
@@ -19729,8 +19730,13 @@ SDValue SITargetLowering::PerformDAGCombine(SDNode *N,
     break;
   }
 
-  if (getTargetMachine().getOptLevel() == CodeGenOptLevel::None)
-    return SDValue();
+  if (getTargetMachine().getOptLevel() == CodeGenOptLevel::None) {
+    bool IsVectorElt = N->getOpcode() == ISD::EXTRACT_VECTOR_ELT ||
+                       N->getOpcode() == ISD::INSERT_VECTOR_ELT;
+    if (!IsVectorElt || Subtarget->hasIndirectVGPRAccess() ||
+        isa<ConstantSDNode>(N->getOperand(N->getNumOperands() - 1)))
+      return SDValue();
+  }
 
   switch (N->getOpcode()) {
   case ISD::ADD:
