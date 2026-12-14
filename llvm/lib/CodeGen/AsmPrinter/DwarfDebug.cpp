@@ -2689,7 +2689,7 @@ void DwarfDebug::computeKeyInstructions(const MachineFunction *MF) {
     }
   }
 
-  for (const auto &[_, Insts] : GroupCandidates.values())
+  for (const auto &[_, Insts] : make_second_range(GroupCandidates))
     for (auto *I : Insts)
       KeyInstructions.insert(I);
 }
