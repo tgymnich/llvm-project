@@ -19042,7 +19042,9 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
               CompressInfo, Cache);
           assert(CompressInfo.LoadVecTy &&
                  "Expected the compress mask to be built.");
-          It = Candidate.CompressEntryToData.try_emplace(E, CompressInfo).first;
+          It = Candidate.CompressEntryToData
+                   .try_emplace(E, std::move(CompressInfo))
+                   .first;
         }
         VecLdCost = getCompressedLoadCost(*TTI, LI0, It->second, CostKind);
         break;
