@@ -135,7 +135,7 @@ static bool partitionOuterLoopBlocks(Loop *L, Loop *SubLoop,
 // moveHeaderPhiOperandsToForeBlocks.
 template <typename T>
 static bool processHeaderPhiOperands(BasicBlock *Header, BasicBlock *Latch,
-                                     BasicBlockSet &AftBlocks, T Visit) {
+                                     const BasicBlockSet &AftBlocks, T Visit) {
   SmallPtrSet<Instruction *, 8> VisitedInstr;
 
   std::function<bool(Instruction * I)> ProcessInstr = [&](Instruction *I) {
@@ -617,7 +617,7 @@ llvm::UnrollAndJamLoop(Loop *L, unsigned Count, unsigned TripCount,
                           : LoopUnrollResult::PartiallyUnrolled;
 }
 
-static bool getLoadsAndStores(BasicBlockSet &Blocks,
+static bool getLoadsAndStores(const BasicBlockSet &Blocks,
                               SmallVector<Instruction *, 4> &MemInstr) {
   // Scan the BBs and collect legal loads and stores.
   // Returns false if non-simple loads/stores are found.
@@ -751,24 +751,24 @@ checkDependencies(Loop &Root, const BasicBlockSet &SubLoopBlocks,
                   const DenseMap<Loop *, BasicBlockSet> &ForeBlocksMap,
                   const DenseMap<Loop *, BasicBlockSet> &AftBlocksMap,
                   DependenceInfo &DI, LoopInfo &LI) {
-  SmallVector<BasicBlockSet, 8> AllBlocks;
+  SmallVector<const BasicBlockSet *, 8> AllBlocks;
   for (Loop *L : Root.getLoopsInPreorder())
-    if (ForeBlocksMap.contains(L))
-      AllBlocks.push_back(ForeBlocksMap.lookup(L));
-  AllBlocks.push_back(SubLoopBlocks);
+    if (auto It = ForeBlocksMap.find(L); It != ForeBlocksMap.end())
+      AllBlocks.push_back(&It->second);
+  AllBlocks.push_back(&SubLoopBlocks);
   for (Loop *L : Root.getLoopsInPreorder())
-    if (AftBlocksMap.contains(L))
-      AllBlocks.push_back(AftBlocksMap.lookup(L));
+    if (auto It = AftBlocksMap.find(L); It != AftBlocksMap.end())
+      AllBlocks.push_back(&It->second);
 
   unsigned LoopDepth = Root.getLoopDepth();
   SmallVector<Instruction *, 4> EarlierLoadsAndStores;
   SmallVector<Instruction *, 4> CurrentLoadsAndStores;
-  for (BasicBlockSet &Blocks : AllBlocks) {
+  for (const BasicBlockSet *Blocks : AllBlocks) {
     CurrentLoadsAndStores.clear();
-    if (!getLoadsAndStores(Blocks, CurrentLoadsAndStores))
+    if (!getLoadsAndStores(*Blocks, CurrentLoadsAndStores))
       return false;
 
-    Loop *CurLoop = LI.getLoopFor((*Blocks.begin())->front().getParent());
+    Loop *CurLoop = LI.getLoopFor((*Blocks->begin())->front().getParent());
     unsigned CurLoopDepth = CurLoop->getLoopDepth();
 
     for (auto *Earlier : EarlierLoadsAndStores) {
@@ -957,7 +957,7 @@ bool llvm::isSafeToUnrollAndJam(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
   // Make sure we can move all instructions we need to before the subloop
   BasicBlock *Header = L->getHeader();
   BasicBlock *Latch = L->getLoopLatch();
-  BasicBlockSet AftBlocks = AftBlocksMap[L];
+  const BasicBlockSet &AftBlocks = AftBlocksMap[L];
   Loop *SubLoop = L->getSubLoops()[0];
   if (!processHeaderPhiOperands(
           Header, Latch, AftBlocks, [&AftBlocks, &SubLoop](Instruction *I) {
