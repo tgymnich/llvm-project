@@ -4956,6 +4956,14 @@ private:
                     [&](const auto &P) { return P.second == NumOps - 1; });
     }
 
+    bool hasScheduleCopyableData(const Instruction *I) const {
+      auto It = ScheduleCopyableDataMapByInst.find(I);
+      return It != ScheduleCopyableDataMapByInst.end() &&
+             any_of(It->getSecond(), [&](const ScheduleCopyableData *SD) {
+               return isInSchedulingRegion(*SD);
+             });
+    }
+
     SmallVector<ScheduleCopyableData *>
     getScheduleCopyableData(const Instruction *I) const {
       if (ScheduleCopyableDataMapByInst.empty())
@@ -4995,7 +5003,7 @@ private:
       for (unsigned OpIdx : seq<unsigned>(TE.getNumOperands()))
         for (Instruction *I : make_isa_range<Instruction>(TE.getOperand(OpIdx)))
           if (ScheduleData *SD = getScheduleData(I);
-              SD && !getScheduleCopyableData(I).empty())
+              SD && hasScheduleCopyableData(I))
             RecalcCopyableOperandDeps.insert(SD);
     }
 
@@ -29774,7 +29782,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
         if (SD->hasValidDependencies() &&
             (!S.areInstructionsWithCopyableElements() ||
              !S.isCopyableElement(SD->getInst())) &&
-            !getScheduleCopyableData(SD->getInst()).empty() && EI.UserTE &&
+            hasScheduleCopyableData(SD->getInst()) && EI.UserTE &&
             EI.UserTE->hasState() &&
             (!EI.UserTE->hasCopyableElements() ||
              !EI.UserTE->isCopyableElement(SD->getInst())))
@@ -29836,7 +29844,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
           // calculation.
           if (Op) {
             if (ScheduleData *OpSD = getScheduleData(Op);
-                OpSD && !getScheduleCopyableData(Op).empty())
+                OpSD && hasScheduleCopyableData(Op))
               RecalcCopyableOperandDeps.insert(OpSD);
           }
         }
@@ -30654,8 +30662,7 @@ void BoUpSLP::scheduleBlock(const BoUpSLP &R, BlockScheduling *BS) {
       // tripping the unscheduled-deps assertion. The whole tree is registered
       // now, so clear and recompute such dependencies against the full tree.
       if (ScheduleData *SD = BS->getScheduleData(I);
-          SD && SD->hasValidDependencies() &&
-          !BS->getScheduleCopyableData(I).empty())
+          SD && SD->hasValidDependencies() && BS->hasScheduleCopyableData(I))
         SD->clearDirectDependencies();
       for (ScheduleBundle *Bundle : Bundles) {
         Bundle->setSchedulingPriority(Idx++);
