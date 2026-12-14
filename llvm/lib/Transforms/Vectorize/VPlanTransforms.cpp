@@ -334,7 +334,10 @@ collectGroupedReplicateMemOps(
         RecipesByAddressAndType[{AddrSCEV, LoadStoreTy}].push_back(&RepR);
     }
   }
-  auto Groups = to_vector(RecipesByAddressAndType.values());
+  SmallVector<SmallVector<VPReplicateRecipe *, 4>> Groups;
+  Groups.reserve(RecipesByAddressAndType.size());
+  for (auto &Entry : RecipesByAddressAndType)
+    Groups.push_back(std::move(Entry.second));
   VPDominatorTree VPDT(Plan);
   for (auto &Group : Groups) {
     // Sort mem ops by dominance order, with earliest (most dominating) first.
@@ -4160,7 +4163,7 @@ collectComplementaryPredicatedMemOps(VPlan &Plan,
   auto Groups = collectGroupedReplicateMemOps<Opcode>(
       Plan, PSE, L,
       [](VPReplicateRecipe *RepR) { return RepR->isPredicated(); });
-  for (auto Recipes : Groups) {
+  for (auto &Recipes : Groups) {
     if (Recipes.size() < 2)
       continue;
 
