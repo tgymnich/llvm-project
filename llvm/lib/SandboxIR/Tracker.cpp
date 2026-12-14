@@ -163,7 +163,7 @@ void EraseFromParent::accept() {
 
 void EraseFromParent::revert(Tracker &Tracker) {
   // Place the bottom-most instruction first.
-  auto [Operands, BotLLVMI] = InstrData[0];
+  const auto &[Operands, BotLLVMI] = InstrData[0];
   if (auto *NextLLVMI = dyn_cast<llvm::Instruction *>(NextLLVMIOrBB)) {
     BotLLVMI->insertBefore(NextLLVMI->getIterator());
   } else {
@@ -174,11 +174,12 @@ void EraseFromParent::revert(Tracker &Tracker) {
     BotLLVMI->setOperand(OpNum, Op);
 
   // Go over the rest of the instructions and stack them on top.
-  for (auto [Operands, LLVMI] : drop_begin(InstrData)) {
-    LLVMI->insertBefore(BotLLVMI->getIterator());
+  auto *InsertBefore = BotLLVMI;
+  for (const auto &[Operands, LLVMI] : drop_begin(InstrData)) {
+    LLVMI->insertBefore(InsertBefore->getIterator());
     for (auto [OpNum, Op] : enumerate(Operands))
       LLVMI->setOperand(OpNum, Op);
-    BotLLVMI = LLVMI;
+    InsertBefore = LLVMI;
   }
   Tracker.getContext().registerValue(std::move(ErasedIPtr));
 }
