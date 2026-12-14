@@ -433,14 +433,14 @@ bool LLParser::validateEndOfModule(bool UpgradeDebugInfo) {
                      Twine(ForwardRefMDNodes.begin()->first) + "'");
 
   // Set debug locations.
-  for (auto [Loc, DR, MD] : PendingDbgRecords) {
+  for (const auto &[Loc, DR, MD] : PendingDbgRecords) {
     if (auto *DI = dyn_cast<DILocation>(MD))
       DR->setDebugLoc(DebugLoc(DI));
     else
       return error(Loc, "invalid debug location");
   }
   PendingDbgRecords.clear();
-  for (auto [Loc, I, MD] : PendingDbgInsts) {
+  for (const auto &[Loc, I, MD] : PendingDbgInsts) {
     if (auto *DI = dyn_cast<DILocation>(MD))
       I->setDebugLoc(DebugLoc(DI));
     else
@@ -450,11 +450,11 @@ bool LLParser::validateEndOfModule(bool UpgradeDebugInfo) {
 
   // Apply pending scopes/FLContext references.
   for (auto &[FLContext, TempScopes] : FLForwardRefScopes)
-    for (auto [ScopeIdx, TempScope] : TempScopes)
+    for (const auto &[ScopeIdx, TempScope] : TempScopes)
       FLContext->Scopes[ScopeIdx].Scope = dyn_cast<DILocalScope>(TempScope);
   FLForwardRefScopes.clear();
   for (auto &[FLContext, TempFLContexts] : FLForwardRefFLMDs)
-    for (auto [InlinedCallIdx, TempFLContext] : TempFLContexts)
+    for (const auto &[InlinedCallIdx, TempFLContext] : TempFLContexts)
       FLContext->InlinedCalls[InlinedCallIdx].InlineeContext =
           dyn_cast<MDFunctionLocalContext>(TempFLContext);
   FLForwardRefFLMDs.clear();
