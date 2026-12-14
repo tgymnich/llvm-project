@@ -562,7 +562,7 @@ static void convertCallSiteObjects(yaml::MachineFunction &YMF,
   const auto *TRI = MF.getSubtarget().getRegisterInfo();
   // Each entry with the number of its block and its offset, for sorting.
   SmallVector<std::pair<std::pair<int, unsigned>, yaml::CallSiteInfo>> Entries;
-  for (auto [MI, CallSiteInfo] : MF.getCallSitesInfo()) {
+  for (const auto &[MI, CallSiteInfo] : MF.getCallSitesInfo()) {
     yaml::CallSiteInfo YmlCS;
     yaml::MachineInstrLoc CallLocation;
 
@@ -575,7 +575,7 @@ static void convertCallSiteObjects(yaml::MachineFunction &YMF,
     CallLocation.Offset = std::distance(MBB.instr_begin(), CallI);
     YmlCS.CallLocation = CallLocation;
 
-    auto [ArgRegPairs, CalleeTypeIds, _] = CallSiteInfo;
+    const auto &[ArgRegPairs, CalleeTypeIds, _] = CallSiteInfo;
     // Construct call arguments and theirs forwarding register info.
     for (auto ArgReg : ArgRegPairs) {
       yaml::CallSiteInfo::ArgRegPair YmlArgReg;
