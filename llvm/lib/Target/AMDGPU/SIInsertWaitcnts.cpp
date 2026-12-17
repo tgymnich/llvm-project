@@ -1824,6 +1824,10 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
         WaitcntInstr = &II;
         DeferredErasures.erase(&II);
       }
+    } else if (Opcode == AMDGPU::S_WAITCNT_lds_soft) {
+      if (OptNone || ScoreBrackets.hasPendingEvent(HWEvents::LDS_ACCESS))
+        Wait.set(AMDGPU::DS_CNT, 0);
+      DeferredErasures.insert(&II);
     } else if (Opcode == AMDGPU::S_WAITCNT_lds_direct) {
       assert(ST.hasVMemToLDSLoad());
       LLVM_DEBUG(dbgs() << "Processing S_WAITCNT_lds_direct: " << II
@@ -3087,6 +3091,7 @@ static bool isWaitInstr(MachineInstr &Inst) {
           Inst.getOperand(0).getReg() == AMDGPU::SGPR_NULL) ||
          Opcode == AMDGPU::S_WAIT_LOADCNT_DSCNT ||
          Opcode == AMDGPU::S_WAIT_STORECNT_DSCNT ||
+         Opcode == AMDGPU::S_WAITCNT_lds_soft ||
          Opcode == AMDGPU::S_WAITCNT_lds_direct ||
          Opcode == AMDGPU::WAIT_ASYNCMARK ||
          AMDGPU::counterTypeForInstr(Opcode).has_value();

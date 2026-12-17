@@ -1254,7 +1254,11 @@ bool SIGfx6CacheControl::insertWait(MachineBasicBlock::iterator &MI,
     }
   }
 
-  if (VMCnt || LGKMCnt) {
+  if (LGKMCnt && AddrSpace == SIAtomicAddrSpace::LDS &&
+      MI->getOpcode() == AMDGPU::ATOMIC_FENCE) {
+    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_lds_soft));
+    Changed = true;
+  } else if (VMCnt || LGKMCnt) {
     unsigned WaitCntImmediate =
       AMDGPU::encodeWaitcnt(IV,
                             VMCnt ? 0 : getVmcntBitMask(IV),
@@ -1663,7 +1667,11 @@ bool SIGfx10CacheControl::insertWait(MachineBasicBlock::iterator &MI,
     }
   }
 
-  if (VMCnt || LGKMCnt) {
+  if (LGKMCnt && AddrSpace == SIAtomicAddrSpace::LDS &&
+      MI->getOpcode() == AMDGPU::ATOMIC_FENCE) {
+    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_lds_soft));
+    Changed = true;
+  } else if (VMCnt || LGKMCnt) {
     unsigned WaitCntImmediate =
       AMDGPU::encodeWaitcnt(IV,
                             VMCnt ? 0 : getVmcntBitMask(IV),
