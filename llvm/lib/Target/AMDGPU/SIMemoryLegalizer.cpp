@@ -16,6 +16,7 @@
 #include "AMDGPU.h"
 #include "AMDGPUMachineModuleInfo.h"
 #include "AMDGPUMemoryUtils.h"
+#include "AMDGPUWaitcntUtils.h"
 #include "GCNSubtarget.h"
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/StringExtras.h"
@@ -316,8 +317,6 @@ protected:
   /// Instruction info.
   const SIInstrInfo *TII = nullptr;
 
-  IsaVersion IV;
-
   /// Whether to insert cache invalidating instructions.
   bool InsertCacheInv;
 
@@ -392,6 +391,8 @@ public:
         "cooperative atomics are not available on this architecture");
   }
 
+  bool hasExtendedWaitCounts() const { return ST.hasExtendedWaitCounts(); }
+
   /// Inserts any necessary instructions at position \p Pos relative
   /// to instruction \p MI to ensure memory instructions before \p Pos of kind
   /// \p Op associated with address spaces \p AddrSpace have completed. Used
@@ -401,10 +402,15 @@ public:
   /// address spaces. If \p AtomicsOnly is true, only insert waits for counters
   /// that are used by atomic instructions.
   /// Returns true iff any instructions inserted.
-  virtual bool insertWait(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
+  bool insertWait(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
+                  SIAtomicAddrSpace AddrSpace, SIMemOp Op,
+                  bool IsCrossAddrSpaceOrdering, Position Pos,
+                  AtomicOrdering Order, bool AtomicsOnly) const;
+
+  bool insertWaitPreGFX12(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
                           SIAtomicAddrSpace AddrSpace, SIMemOp Op,
                           bool IsCrossAddrSpaceOrdering, Position Pos,
-                          AtomicOrdering Order, bool AtomicsOnly) const = 0;
+                          AtomicOrdering Order) const;
 
   /// Inserts any necessary instructions at position \p Pos relative to
   /// instruction \p MI to ensure any subsequent memory instructions of this
@@ -430,9 +436,15 @@ public:
                      SIAtomicAddrSpace AddrSpace, bool IsCrossAddrSpaceOrdering,
                      Position Pos, bool IsAVNone) const {
     bool Changed = !IsAVNone && insertWriteback(MI, Scope, AddrSpace, Pos);
-    Changed |= insertWait(MI, Scope, AddrSpace, SIMemOp::LOAD | SIMemOp::STORE,
-                          IsCrossAddrSpaceOrdering, Pos,
-                          AtomicOrdering::Release, /*AtomicsOnly=*/false);
+    if (hasExtendedWaitCounts())
+      Changed |=
+          insertWait(MI, Scope, AddrSpace, SIMemOp::LOAD | SIMemOp::STORE,
+                     IsCrossAddrSpaceOrdering, Pos, AtomicOrdering::Release,
+                     /*AtomicsOnly=*/false);
+    else
+      Changed |= insertWaitPreGFX12(
+          MI, Scope, AddrSpace, SIMemOp::LOAD | SIMemOp::STORE,
+          IsCrossAddrSpaceOrdering, Pos, AtomicOrdering::Release);
     return Changed;
   }
 
@@ -473,11 +485,6 @@ public:
                                       bool IsVolatile, bool IsNonTemporal,
                                       bool IsLastUse) const override;
 
-  bool insertWait(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
-                  SIAtomicAddrSpace AddrSpace, SIMemOp Op,
-                  bool IsCrossAddrSpaceOrdering, Position Pos,
-                  AtomicOrdering Order, bool AtomicsOnly) const override;
-
   bool insertAcquire(MachineBasicBlock::iterator &MI,
                      SIAtomicScope Scope,
                      SIAtomicAddrSpace AddrSpace,
@@ -514,11 +521,6 @@ public:
                                       SIAtomicAddrSpace AddrSpace, SIMemOp Op,
                                       bool IsVolatile, bool IsNonTemporal,
                                       bool IsLastUse) const override;
-
-  bool insertWait(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
-                  SIAtomicAddrSpace AddrSpace, SIMemOp Op,
-                  bool IsCrossAddrSpaceOrdering, Position Pos,
-                  AtomicOrdering Order, bool AtomicsOnly) const override;
 
   bool insertAcquire(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
                      SIAtomicAddrSpace AddrSpace, Position Pos) const override;
@@ -561,11 +563,6 @@ public:
     // the behavior is the same if assuming GFX120x in CU mode.
     assert(!ST.hasGFX1250Insts() || ST.hasGFX13Insts() || ST.isCuModeEnabled());
   }
-
-  bool insertWait(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
-                  SIAtomicAddrSpace AddrSpace, SIMemOp Op,
-                  bool IsCrossAddrSpaceOrdering, Position Pos,
-                  AtomicOrdering Order, bool AtomicsOnly) const override;
 
   bool insertAcquire(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
                      SIAtomicAddrSpace AddrSpace, Position Pos) const override;
@@ -921,7 +918,6 @@ static bool isNonVolatileMemoryAccess(const MachineInstr &MI) {
 
 SICacheControl::SICacheControl(const GCNSubtarget &ST, bool TgSplit) : ST(ST) {
   TII = ST.getInstrInfo();
-  IV = getIsaVersion(ST.getCPU());
   InsertCacheInv = !ST.getCLOpts().skip_cache_invalidations;
   TgSplitEnabled = TgSplit;
 }
@@ -954,6 +950,80 @@ std::unique_ptr<SICacheControl> SICacheControl::create(const GCNSubtarget &ST,
   if (Generation < AMDGPUSubtarget::GFX12)
     return std::make_unique<SIGfx10CacheControl>(ST, TgSplit);
   return std::make_unique<SIGfx12CacheControl>(ST, TgSplit);
+}
+
+bool SICacheControl::insertWaitPreGFX12(MachineBasicBlock::iterator &MI,
+                                        SIAtomicScope Scope,
+                                        SIAtomicAddrSpace AddrSpace, SIMemOp Op,
+                                        bool IsCrossAddrSpaceOrdering,
+                                        Position Pos,
+                                        AtomicOrdering Order) const {
+  assert(!hasExtendedWaitCounts());
+  if (ST.hasGFX90AInsts() && TgSplitEnabled) {
+    // A split workgroup can span CUs and cannot allocate LDS.
+    if (Scope == SIAtomicScope::WORKGROUP &&
+        any(AddrSpace & (SIAtomicAddrSpace::GLOBAL |
+                         SIAtomicAddrSpace::SCRATCH | SIAtomicAddrSpace::GDS)))
+      Scope = SIAtomicScope::AGENT;
+    AddrSpace &= ~SIAtomicAddrSpace::LDS;
+  }
+
+  SoftWait Wait = SoftWait::NONE;
+  bool VSCnt = false;
+  if (any(AddrSpace &
+          (SIAtomicAddrSpace::GLOBAL | SIAtomicAddrSpace::SCRATCH))) {
+    if (ST.getGeneration() < AMDGPUSubtarget::GFX10) {
+      if (Scope >= SIAtomicScope::AGENT)
+        Wait |= SoftWait::VMEM;
+    } else if (Scope >= SIAtomicScope::AGENT ||
+               (Scope == SIAtomicScope::WORKGROUP &&
+                (!ST.isCuModeEnabled() || isReleaseOrStronger(Order)))) {
+      // WGP mode has separate L0 caches. Releases also need a wait in CU
+      // mode to preserve transitivity with a later wider-scope release.
+      if (any(Op & SIMemOp::LOAD))
+        Wait |= SoftWait::VMEM;
+      VSCnt = any(Op & SIMemOp::STORE);
+    }
+  }
+
+  // Fences only need to drain the LDS or GDS accesses they synchronize.
+  if (IsCrossAddrSpaceOrdering) {
+    bool IsFence = MI->getOpcode() == AMDGPU::ATOMIC_FENCE;
+    if (Scope >= SIAtomicScope::WORKGROUP &&
+        any(AddrSpace & SIAtomicAddrSpace::LDS))
+      Wait |= IsFence ? SoftWait::LDS : SoftWait::LGKM;
+    if (Scope >= SIAtomicScope::AGENT &&
+        any(AddrSpace & SIAtomicAddrSpace::GDS))
+      Wait |= IsFence ? SoftWait::GDS : SoftWait::LGKM;
+  }
+
+  // A full VMEM wait already covers direct loads to LDS.
+  if (!any(Wait & SoftWait::VMEM) && ST.hasVMemToLDSLoad() &&
+      isReleaseOrStronger(Order) && Scope == SIAtomicScope::WORKGROUP &&
+      any(AddrSpace & SIAtomicAddrSpace::LDS))
+    Wait |= SoftWait::LDS_DMA;
+
+  if (!any(Wait) && !VSCnt)
+    return false;
+
+  MachineBasicBlock &MBB = *MI->getParent();
+  const DebugLoc &DL = MI->getDebugLoc();
+  if (Pos == Position::AFTER)
+    ++MI;
+
+  if (any(Wait))
+    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_soft))
+        .addImm(to_underlying(Wait));
+
+  if (VSCnt)
+    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_VSCNT_soft))
+        .addReg(AMDGPU::SGPR_NULL, RegState::Undef)
+        .addImm(0);
+
+  if (Pos == Position::AFTER)
+    --MI;
+
+  return true;
 }
 
 bool SIGfx6CacheControl::enableLoadCacheBypass(
@@ -1131,9 +1201,9 @@ bool SIGfx6CacheControl::enableVolatileAndOrNonTemporal(
     // request cross address space as only the global address space can be
     // observable outside the program, so no need to cause a waitcnt for LDS
     // address space operations.
-    Changed |= insertWait(MI, SIAtomicScope::SYSTEM, AddrSpace, Op, false,
-                          Position::AFTER, AtomicOrdering::Unordered,
-                          /*AtomicsOnly=*/false);
+    Changed |=
+        insertWaitPreGFX12(MI, SIAtomicScope::SYSTEM, AddrSpace, Op, false,
+                           Position::AFTER, AtomicOrdering::Unordered);
 
     return Changed;
   }
@@ -1148,139 +1218,6 @@ bool SIGfx6CacheControl::enableVolatileAndOrNonTemporal(
     }
     return Changed;
   }
-
-  return Changed;
-}
-
-bool SIGfx6CacheControl::insertWait(MachineBasicBlock::iterator &MI,
-                                    SIAtomicScope Scope,
-                                    SIAtomicAddrSpace AddrSpace, SIMemOp Op,
-                                    bool IsCrossAddrSpaceOrdering, Position Pos,
-                                    AtomicOrdering Order,
-                                    bool AtomicsOnly) const {
-  bool Changed = false;
-
-  MachineBasicBlock &MBB = *MI->getParent();
-  const DebugLoc &DL = MI->getDebugLoc();
-
-  if (Pos == Position::AFTER)
-    ++MI;
-
-  // GFX90A+
-  if (ST.hasGFX90AInsts() && TgSplitEnabled) {
-    // In threadgroup split mode the waves of a work-group can be executing on
-    // different CUs. Therefore need to wait for global or GDS memory operations
-    // to complete to ensure they are visible to waves in the other CUs.
-    // Otherwise in non-threadgroup split mode all waves of a work-group are on
-    // the same CU, so no need to wait for global memory as all waves in the
-    // work-group access the same the L1, nor wait for GDS as access are ordered
-    // on a CU.
-    if (any(AddrSpace &
-            (SIAtomicAddrSpace::GLOBAL | SIAtomicAddrSpace::SCRATCH |
-             SIAtomicAddrSpace::GDS)) &&
-        (Scope == SIAtomicScope::WORKGROUP)) {
-      // Same as <GFX90A at AGENT scope;
-      Scope = SIAtomicScope::AGENT;
-    }
-    // In threadgroup split mode LDS cannot be allocated so no need to wait for
-    // LDS memory operations.
-    AddrSpace &= ~SIAtomicAddrSpace::LDS;
-  }
-
-  bool VMCnt = false;
-  bool LGKMCnt = false;
-
-  if (any(AddrSpace &
-          (SIAtomicAddrSpace::GLOBAL | SIAtomicAddrSpace::SCRATCH))) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-    case SIAtomicScope::AGENT:
-      VMCnt |= true;
-      break;
-    case SIAtomicScope::WORKGROUP:
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // The L1 cache keeps all memory operations in order for
-      // wavefronts in the same work-group.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  if (any(AddrSpace & SIAtomicAddrSpace::LDS)) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-    case SIAtomicScope::AGENT:
-    case SIAtomicScope::WORKGROUP:
-      // If no cross address space ordering then an "S_WAITCNT lgkmcnt(0)" is
-      // not needed as LDS operations for all waves are executed in a total
-      // global ordering as observed by all waves. Required if also
-      // synchronizing with global/GDS memory as LDS operations could be
-      // reordered with respect to later global/GDS memory operations of the
-      // same wave.
-      LGKMCnt |= IsCrossAddrSpaceOrdering;
-      break;
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // The LDS keeps all memory operations in order for
-      // the same wavefront.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  if (any(AddrSpace & SIAtomicAddrSpace::GDS)) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-    case SIAtomicScope::AGENT:
-      // If no cross address space ordering then an GDS "S_WAITCNT lgkmcnt(0)"
-      // is not needed as GDS operations for all waves are executed in a total
-      // global ordering as observed by all waves. Required if also
-      // synchronizing with global/LDS memory as GDS operations could be
-      // reordered with respect to later global/LDS memory operations of the
-      // same wave.
-      LGKMCnt |= IsCrossAddrSpaceOrdering;
-      break;
-    case SIAtomicScope::WORKGROUP:
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // The GDS keeps all memory operations in order for
-      // the same work-group.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  if (LGKMCnt && AddrSpace == SIAtomicAddrSpace::LDS &&
-      MI->getOpcode() == AMDGPU::ATOMIC_FENCE) {
-    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_lds_soft));
-    Changed = true;
-  } else if (VMCnt || LGKMCnt) {
-    unsigned WaitCntImmediate =
-      AMDGPU::encodeWaitcnt(IV,
-                            VMCnt ? 0 : getVmcntBitMask(IV),
-                            getExpcntBitMask(IV),
-                            LGKMCnt ? 0 : getLgkmcntBitMask(IV));
-    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_soft))
-        .addImm(WaitCntImmediate);
-    Changed = true;
-  }
-
-  // On architectures that support direct loads to LDS, emit an unknown waitcnt
-  // at workgroup-scoped release operations that specify the LDS address space.
-  // SIInsertWaitcnts will later replace this with a vmcnt().
-  if (ST.hasVMemToLDSLoad() && isReleaseOrStronger(Order) &&
-      Scope == SIAtomicScope::WORKGROUP &&
-      any(AddrSpace & SIAtomicAddrSpace::LDS)) {
-    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_lds_direct));
-    Changed = true;
-  }
-
-  if (Pos == Position::AFTER)
-    --MI;
 
   return Changed;
 }
@@ -1542,9 +1479,9 @@ bool SIGfx10CacheControl::enableVolatileAndOrNonTemporal(
     // request cross address space as only the global address space can be
     // observable outside the program, so no need to cause a waitcnt for LDS
     // address space operations.
-    Changed |= insertWait(MI, SIAtomicScope::SYSTEM, AddrSpace, Op, false,
-                          Position::AFTER, AtomicOrdering::Unordered,
-                          /*AtomicsOnly=*/false);
+    Changed |=
+        insertWaitPreGFX12(MI, SIAtomicScope::SYSTEM, AddrSpace, Op, false,
+                           Position::AFTER, AtomicOrdering::Unordered);
     return Changed;
   }
 
@@ -1563,144 +1500,6 @@ bool SIGfx10CacheControl::enableVolatileAndOrNonTemporal(
 
     return Changed;
   }
-
-  return Changed;
-}
-
-bool SIGfx10CacheControl::insertWait(MachineBasicBlock::iterator &MI,
-                                     SIAtomicScope Scope,
-                                     SIAtomicAddrSpace AddrSpace, SIMemOp Op,
-                                     bool IsCrossAddrSpaceOrdering,
-                                     Position Pos, AtomicOrdering Order,
-                                     bool AtomicsOnly) const {
-  bool Changed = false;
-
-  MachineBasicBlock &MBB = *MI->getParent();
-  const DebugLoc &DL = MI->getDebugLoc();
-
-  if (Pos == Position::AFTER)
-    ++MI;
-
-  bool VMCnt = false;
-  bool VSCnt = false;
-  bool LGKMCnt = false;
-
-  if (any(AddrSpace &
-          (SIAtomicAddrSpace::GLOBAL | SIAtomicAddrSpace::SCRATCH))) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-    case SIAtomicScope::AGENT:
-      if (any(Op & SIMemOp::LOAD))
-        VMCnt |= true;
-      if (any(Op & SIMemOp::STORE))
-        VSCnt |= true;
-      break;
-    case SIAtomicScope::WORKGROUP:
-      // In WGP mode the waves of a work-group can be executing on either CU of
-      // the WGP. Therefore need to wait for operations to complete to ensure
-      // they are visible to waves in the other CU as the L0 is per CU.
-      // Otherwise in CU mode and all waves of a work-group are on the same CU
-      // which shares the same L0. Note that we still need to wait when
-      // performing a release in this mode to respect the transitivity of
-      // happens-before, e.g. other waves of the workgroup must be able to
-      // release the memory from another wave at a wider scope.
-      if (!ST.isCuModeEnabled() || isReleaseOrStronger(Order)) {
-        if (any(Op & SIMemOp::LOAD))
-          VMCnt |= true;
-        if (any(Op & SIMemOp::STORE))
-          VSCnt |= true;
-      }
-      break;
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // The L0 cache keeps all memory operations in order for
-      // work-items in the same wavefront.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  if (any(AddrSpace & SIAtomicAddrSpace::LDS)) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-    case SIAtomicScope::AGENT:
-    case SIAtomicScope::WORKGROUP:
-      // If no cross address space ordering then an "S_WAITCNT lgkmcnt(0)" is
-      // not needed as LDS operations for all waves are executed in a total
-      // global ordering as observed by all waves. Required if also
-      // synchronizing with global/GDS memory as LDS operations could be
-      // reordered with respect to later global/GDS memory operations of the
-      // same wave.
-      LGKMCnt |= IsCrossAddrSpaceOrdering;
-      break;
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // The LDS keeps all memory operations in order for
-      // the same wavefront.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  if (any(AddrSpace & SIAtomicAddrSpace::GDS)) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-    case SIAtomicScope::AGENT:
-      // If no cross address space ordering then an GDS "S_WAITCNT lgkmcnt(0)"
-      // is not needed as GDS operations for all waves are executed in a total
-      // global ordering as observed by all waves. Required if also
-      // synchronizing with global/LDS memory as GDS operations could be
-      // reordered with respect to later global/LDS memory operations of the
-      // same wave.
-      LGKMCnt |= IsCrossAddrSpaceOrdering;
-      break;
-    case SIAtomicScope::WORKGROUP:
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // The GDS keeps all memory operations in order for
-      // the same work-group.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  if (LGKMCnt && AddrSpace == SIAtomicAddrSpace::LDS &&
-      MI->getOpcode() == AMDGPU::ATOMIC_FENCE) {
-    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_lds_soft));
-    Changed = true;
-  } else if (VMCnt || LGKMCnt) {
-    unsigned WaitCntImmediate =
-      AMDGPU::encodeWaitcnt(IV,
-                            VMCnt ? 0 : getVmcntBitMask(IV),
-                            getExpcntBitMask(IV),
-                            LGKMCnt ? 0 : getLgkmcntBitMask(IV));
-    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_soft))
-        .addImm(WaitCntImmediate);
-    Changed = true;
-  }
-
-  // On architectures that support direct loads to LDS, emit an unknown waitcnt
-  // at workgroup-scoped release operations that specify the LDS address space.
-  // SIInsertWaitcnts will later replace this with a vmcnt().
-  if (ST.hasVMemToLDSLoad() && isReleaseOrStronger(Order) &&
-      Scope == SIAtomicScope::WORKGROUP &&
-      any(AddrSpace & SIAtomicAddrSpace::LDS)) {
-    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_lds_direct));
-    Changed = true;
-  }
-
-  if (VSCnt) {
-    BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAITCNT_VSCNT_soft))
-        .addReg(AMDGPU::SGPR_NULL, RegState::Undef)
-        .addImm(0);
-    Changed = true;
-  }
-
-  if (Pos == Position::AFTER)
-    --MI;
 
   return Changed;
 }
@@ -1812,12 +1611,12 @@ bool SIGfx12CacheControl::insertWaitsBeforeSystemScopeStore(
   return true;
 }
 
-bool SIGfx12CacheControl::insertWait(MachineBasicBlock::iterator &MI,
-                                     SIAtomicScope Scope,
-                                     SIAtomicAddrSpace AddrSpace, SIMemOp Op,
-                                     bool IsCrossAddrSpaceOrdering,
-                                     Position Pos, AtomicOrdering Order,
-                                     bool AtomicsOnly) const {
+bool SICacheControl::insertWait(MachineBasicBlock::iterator &MI,
+                                SIAtomicScope Scope,
+                                SIAtomicAddrSpace AddrSpace, SIMemOp Op,
+                                bool IsCrossAddrSpaceOrdering, Position Pos,
+                                AtomicOrdering Order, bool AtomicsOnly) const {
+  assert(hasExtendedWaitCounts());
   bool Changed = false;
 
   MachineBasicBlock &MBB = *MI->getParent();
@@ -2304,19 +2103,32 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
     Changed |= CC->finalizeLoad(MI);
     Changed |= CC->setCFS(MI, MOI.getCFS());
 
-    if (Order == AtomicOrdering::SequentiallyConsistent)
-      Changed |= CC->insertWait(MI, MOI.getScope(), MOI.getOrderingAddrSpace(),
-                                SIMemOp::LOAD | SIMemOp::STORE,
-                                MOI.getIsCrossAddressSpaceOrdering(),
-                                Position::BEFORE, Order, /*AtomicsOnly=*/false);
+    if (Order == AtomicOrdering::SequentiallyConsistent) {
+      if (CC->hasExtendedWaitCounts())
+        Changed |=
+            CC->insertWait(MI, MOI.getScope(), MOI.getOrderingAddrSpace(),
+                           SIMemOp::LOAD | SIMemOp::STORE,
+                           MOI.getIsCrossAddressSpaceOrdering(),
+                           Position::BEFORE, Order, /*AtomicsOnly=*/false);
+      else
+        Changed |= CC->insertWaitPreGFX12(
+            MI, MOI.getScope(), MOI.getOrderingAddrSpace(),
+            SIMemOp::LOAD | SIMemOp::STORE,
+            MOI.getIsCrossAddressSpaceOrdering(), Position::BEFORE, Order);
+    }
 
     if (Order == AtomicOrdering::Acquire ||
         Order == AtomicOrdering::SequentiallyConsistent) {
       // The wait below only needs to wait on the prior atomic.
-      Changed |=
-          CC->insertWait(MI, MOI.getScope(), MOI.getInstrAddrSpace(),
-                         SIMemOp::LOAD, MOI.getIsCrossAddressSpaceOrdering(),
-                         Position::AFTER, Order, /*AtomicsOnly=*/true);
+      if (CC->hasExtendedWaitCounts())
+        Changed |=
+            CC->insertWait(MI, MOI.getScope(), MOI.getInstrAddrSpace(),
+                           SIMemOp::LOAD, MOI.getIsCrossAddressSpaceOrdering(),
+                           Position::AFTER, Order, /*AtomicsOnly=*/true);
+      else
+        Changed |= CC->insertWaitPreGFX12(
+            MI, MOI.getScope(), MOI.getInstrAddrSpace(), SIMemOp::LOAD,
+            MOI.getIsCrossAddressSpaceOrdering(), Position::AFTER, Order);
       if (!MOI.isAVNone()) {
         Changed |= CC->insertAcquire(
             MI, MOI.getScope(), MOI.getOrderingAddrSpace(), Position::AFTER);
@@ -2417,10 +2229,17 @@ bool SIMemoryLegalizer::expandAtomicFence(const SIMemOpInfo &MOI,
     const AtomicOrdering Order = MOI.getOrdering();
     if (Order == AtomicOrdering::Acquire) {
       // Acquire fences only need to wait on the previous atomic they pair with.
-      Changed |= CC->insertWait(MI, MOI.getScope(), OrderingAddrSpace,
-                                SIMemOp::LOAD | SIMemOp::STORE,
-                                MOI.getIsCrossAddressSpaceOrdering(),
-                                Position::BEFORE, Order, /*AtomicsOnly=*/true);
+      if (CC->hasExtendedWaitCounts())
+        Changed |=
+            CC->insertWait(MI, MOI.getScope(), OrderingAddrSpace,
+                           SIMemOp::LOAD | SIMemOp::STORE,
+                           MOI.getIsCrossAddressSpaceOrdering(),
+                           Position::BEFORE, Order, /*AtomicsOnly=*/true);
+      else
+        Changed |= CC->insertWaitPreGFX12(MI, MOI.getScope(), OrderingAddrSpace,
+                                          SIMemOp::LOAD | SIMemOp::STORE,
+                                          MOI.getIsCrossAddressSpaceOrdering(),
+                                          Position::BEFORE, Order);
     }
 
     if (Order == AtomicOrdering::Release ||
@@ -2498,11 +2317,17 @@ bool SIMemoryLegalizer::expandAtomicCmpxchgOrRmw(const SIMemOpInfo &MOI,
         MOI.getFailureOrdering() == AtomicOrdering::Acquire ||
         MOI.getFailureOrdering() == AtomicOrdering::SequentiallyConsistent) {
       // Only wait on the previous atomic.
-      Changed |=
-          CC->insertWait(MI, MOI.getScope(), MOI.getInstrAddrSpace(),
-                         isAtomicRet(*MI) ? SIMemOp::LOAD : SIMemOp::STORE,
-                         MOI.getIsCrossAddressSpaceOrdering(), Position::AFTER,
-                         Order, /*AtomicsOnly=*/true);
+      if (CC->hasExtendedWaitCounts())
+        Changed |=
+            CC->insertWait(MI, MOI.getScope(), MOI.getInstrAddrSpace(),
+                           isAtomicRet(*MI) ? SIMemOp::LOAD : SIMemOp::STORE,
+                           MOI.getIsCrossAddressSpaceOrdering(),
+                           Position::AFTER, Order, /*AtomicsOnly=*/true);
+      else
+        Changed |= CC->insertWaitPreGFX12(
+            MI, MOI.getScope(), MOI.getInstrAddrSpace(),
+            isAtomicRet(*MI) ? SIMemOp::LOAD : SIMemOp::STORE,
+            MOI.getIsCrossAddressSpaceOrdering(), Position::AFTER, Order);
       if (!MOI.isAVNone()) {
         Changed |= CC->insertAcquire(
             MI, MOI.getScope(), MOI.getOrderingAddrSpace(), Position::AFTER);

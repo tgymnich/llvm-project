@@ -9,6 +9,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_AMDGPUWAITCNTUTILS_H
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPUWAITCNTUTILS_H
 
+#include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/Debug.h"
@@ -24,6 +25,17 @@ namespace AMDGPU {
 
 /// Return whether expert scheduling mode is available and enabled for \p F.
 bool isExpertSchedulingMode(const GCNSubtarget &ST, const Function &F);
+
+// Keep the low 16 bits available for legacy S_WAITCNT_soft MIR immediates.
+enum class SoftWait : unsigned {
+  NONE = 0,
+  VMEM = 1u << 16,
+  LGKM = 1u << 17,
+  LDS = 1u << 18,
+  GDS = 1u << 19,
+  LDS_DMA = 1u << 20,
+  LLVM_MARK_AS_BITMASK_ENUM(LDS_DMA)
+};
 
 enum InstCounterType {
   LOAD_CNT = 0, // VMcnt prior to gfx12.

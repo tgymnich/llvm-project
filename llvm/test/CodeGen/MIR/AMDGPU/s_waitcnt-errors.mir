@@ -189,3 +189,15 @@ body: |
   bb.0:
     S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_abc
 ...
+
+;--- bad-soft-wait.mir
+# RUN: not llc %t/bad-soft-wait.mir -mtriple=amdgpu9.42 -run-pass=none -filetype=null 2>&1 | FileCheck %t/bad-soft-wait.mir --strict-whitespace --match-full-lines
+---
+# CHECK:error: {{.*}} invalid soft wait name
+# CHECK-NEXT:    S_WAITCNT_soft .VMEM_BAD
+# CHECK-NEXT:                         ^
+name: BadSoftWait
+body: |
+  bb.0:
+    S_WAITCNT_soft .VMEM_BAD
+...

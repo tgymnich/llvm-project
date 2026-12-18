@@ -1697,16 +1697,8 @@ def S_WAITCNT : SOPP_Pseudo <"s_waitcnt" , (ins SWaitCnt:$simm16), "$simm16",
     [(int_amdgcn_s_waitcnt timm:$simm16)]>;
 }
 
-// "_soft" waitcnts are waitcnts that are either relaxed into their non-soft
-// counterpart, or completely removed.
-//
-// These are inserted by SIMemoryLegalizer to resolve memory dependencies
-// and later optimized by SIInsertWaitcnts
-// For example, a S_WAITCNT_soft 0 can be completely removed in a function
-// that doesn't access memory.
-def S_WAITCNT_soft : SOPP_Pseudo <"s_soft_waitcnt" , (ins SWaitCnt:$simm16), "$simm16">;
-// Requests lgkmcnt(0) if any LDS access is pending.
-def S_WAITCNT_lds_soft : SPseudoInstSI<(outs), (ins)>;
+// SIInsertWaitcnts resolves these requests using the outstanding operations.
+def S_WAITCNT_soft : SOPP_Pseudo<"s_soft_waitcnt", (ins i32imm:$events), "$events">;
 def S_WAITCNT_VSCNT_soft : SOPK_WAITCNT<"s_soft_waitcnt_vscnt">;
 let SubtargetPredicate = isGFX12Plus in {
   def S_WAIT_LOADCNT_soft : SOPP_Pseudo <"s_soft_wait_loadcnt", (ins s16imm:$simm16), "$simm16">;
@@ -1723,12 +1715,6 @@ let OtherPredicates = [HasImageInsts] in {
 
 let SubtargetPredicate = HasWaitXcnt in {
   def S_WAIT_XCNT_soft : SOPP_Pseudo<"", (ins s16imm:$simm16), "$simm16">;
-}
-
-// Represents the point at which a wave must wait for all outstanding direct loads to LDS.
-// Typically inserted by the memory legalizer and consumed by SIInsertWaitcnts.
-def S_WAITCNT_lds_direct : SPseudoInstSI<(outs), (ins)> {
-   let hasSideEffects = 0;
 }
 
 let SubtargetPredicate = HasAsyncMark in {

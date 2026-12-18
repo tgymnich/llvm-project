@@ -7,6 +7,24 @@
 # RUN: llc -mtriple=amdgpu10.10 -run-pass=none %t/common.mir -o - | FileCheck %t/common.mir --check-prefix=CHECK
 # RUN: llc -mtriple=amdgpu11.00 -run-pass=none %t/common.mir -o - | FileCheck %t/common.mir --check-prefix=CHECK
 ---
+name: completion_requests
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: completion_requests
+    ; CHECK:      S_WAITCNT_soft .LDS{{$}}
+    ; CHECK-NEXT: S_WAITCNT_soft .GDS
+    ; CHECK-NEXT: S_WAITCNT_soft .LDS_GDS
+    ; CHECK-NEXT: S_WAITCNT_soft .VMEM_LDS_GDS
+    ; CHECK-NEXT: S_WAITCNT_soft .VMEM_LGKM
+    ; CHECK-NEXT: S_WAITCNT_soft .LDS_DMA_LDS
+    S_WAITCNT_soft .LDS
+    S_WAITCNT_soft .GDS
+    S_WAITCNT_soft .LDS_GDS
+    S_WAITCNT_soft .VMEM_LDS_GDS
+    S_WAITCNT_soft .VMEM_LGKM
+    S_WAITCNT_soft .LDS_DMA_LDS
+...
+---
 name: vmcnt_0
 body: |
   bb.0:

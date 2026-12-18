@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -O3 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu10.30-amd-amdhsa -O3 -verify-machineinstrs < %s | FileCheck %s
+; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -O3 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,GFX9
+; RUN: llc -mtriple=amdgpu10.30-amd-amdhsa -O3 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,GFX10
 
 @lds = internal addrspace(3) global [256 x i32] poison, align 4
 
@@ -71,5 +71,45 @@ exit:
   ret void
 }
 
+define amdgpu_kernel void @unrestricted_workgroup_fence(ptr addrspace(4) %table, ptr addrspace(1) %out) #0 {
+; CHECK-LABEL: unrestricted_workgroup_fence:
+; CHECK:       s_load_dword [[INDEX:s[0-9]+]],
+; CHECK-NOT:   lgkmcnt
+; CHECK:       s_barrier
+; CHECK:       s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:  v_mov_b32_e32 {{v[0-9]+}}, [[INDEX]]
+  %index = load i32, ptr addrspace(4) %table
+  call void @llvm.amdgcn.sched.barrier(i32 0)
+  fence syncscope("workgroup") release
+  call void @llvm.amdgcn.s.barrier()
+  fence syncscope("workgroup") acquire
+  call void @llvm.amdgcn.sched.barrier(i32 0)
+  store i32 %index, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_kernel void @mixed_agent_fence(ptr addrspace(4) %table, ptr addrspace(1) %out) #0 {
+; CHECK-LABEL: mixed_agent_fence:
+; CHECK:       s_load_dword [[INDEX:s[0-9]+]],
+; CHECK-NOT:   lgkmcnt
+; CHECK:       global_store_dword
+; CHECK-NOT:   lgkmcnt
+; GFX9:        s_waitcnt vmcnt(0){{$}}
+; GFX10:       s_waitcnt_vscnt null, 0x0
+; CHECK-NEXT:  s_barrier
+; CHECK:       s_waitcnt lgkmcnt(0)
+; CHECK-NEXT:  v_mov_b32_e32 {{v[0-9]+}}, [[INDEX]]
+  %index = load i32, ptr addrspace(4) %table
+  store i32 42, ptr addrspace(1) %out
+  call void @llvm.amdgcn.sched.barrier(i32 0)
+  fence syncscope("agent") release, !mmra !1
+  call void @llvm.amdgcn.s.barrier()
+  call void @llvm.amdgcn.sched.barrier(i32 0)
+  store i32 %index, ptr addrspace(1) %out
+  ret void
+}
+
 attributes #0 = { "amdgpu-flat-work-group-size"="256,256" }
 !0 = !{!"amdgpu-synchronize-as", !"local"}
+!1 = !{!0, !2}
+!2 = !{!"amdgpu-synchronize-as", !"global"}

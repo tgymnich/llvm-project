@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPUMIRFormatter.h"
+#include "AMDGPUWaitcntUtils.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/Support/AMDGPUAsyncStages.h"
 #include "llvm/Support/Format.h"
@@ -38,6 +39,14 @@ StringLiteral LgkmcntName = "Lgkmcnt";
 
 StringLiteral LoadcntName = "Loadcnt";
 StringLiteral DscntName = "Dscnt";
+
+using AMDGPU::SoftWait;
+
+static constexpr std::pair<SoftWait, StringLiteral> SoftWaitNames[] = {
+    {SoftWait::VMEM, "VMEM"},       {SoftWait::LGKM, "LGKM"},
+    {SoftWait::LDS_DMA, "LDS_DMA"}, {SoftWait::LDS, "LDS"},
+    {SoftWait::GDS, "GDS"},
+};
 
 const char AsyncStageImmPrefix = '.';
 constexpr StringLiteral AsyncStageDelim(".");
@@ -156,8 +165,17 @@ void AMDGPUMIRFormatter::printImm(raw_ostream &OS, const MachineInstr &MI,
     else
       MIRFormatter::printImm(OS, MI, OpIdx, Imm);
     break;
-  case AMDGPU::S_WAITCNT:
   case AMDGPU::S_WAITCNT_soft:
+    if (!isUInt<16>(Imm)) {
+      ListSeparator Delim("_");
+      OS << '.';
+      for (auto [Flag, Name] : SoftWaitNames)
+        if (Imm & to_underlying(Flag))
+          OS << Delim << Name;
+      break;
+    }
+    [[fallthrough]];
+  case AMDGPU::S_WAITCNT:
     printSWaitcntImm(static_cast<unsigned>(Imm), OS);
     break;
   case AMDGPU::S_WAIT_LOADCNT_DSCNT:
@@ -185,8 +203,29 @@ bool AMDGPUMIRFormatter::parseImmMnemonic(const unsigned OpCode,
 {
 
   switch (OpCode) {
+  case AMDGPU::S_WAITCNT_soft: {
+    if (Src.starts_with(".Vmcnt") || Src.starts_with(".Lgkmcnt") ||
+        Src.starts_with(".Expcnt") || Src == ".AllOff")
+      return parseSWaitcntImmMnemonic(OpIdx, Imm, Src, ErrorCallback);
+    if (!Src.consume_front("."))
+      return ErrorCallback(Src.begin(), "expected prefix");
+    Imm = 0;
+    do {
+      auto It = llvm::find_if(SoftWaitNames, [&](const auto &Entry) {
+        return Src.starts_with(Entry.second);
+      });
+      if (It == std::end(SoftWaitNames))
+        return ErrorCallback(Src.begin(), "invalid soft wait name");
+      if (Imm & to_underlying(It->first))
+        return ErrorCallback(Src.begin(), "duplicate soft wait name");
+      Imm |= to_underlying(It->first);
+      Src = Src.drop_front(It->second.size());
+    } while (Src.consume_front("_"));
+    if (!Src.empty())
+      return ErrorCallback(Src.begin(), "expected '_' between soft waits");
+    return false;
+  }
   case AMDGPU::S_WAITCNT:
-  case AMDGPU::S_WAITCNT_soft:
     return parseSWaitcntImmMnemonic(OpIdx, Imm, Src, ErrorCallback);
   case AMDGPU::S_WAIT_LOADCNT_DSCNT:
     return parseSWaitLoadcntDscntImmMnemonic(OpIdx, Imm, Src, ErrorCallback);

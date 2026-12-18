@@ -82,7 +82,7 @@ define amdgpu_kernel void @barrier_release(<4 x i32> inreg %rsrc,
 ; GFX942-NEXT:    buffer_load_dword v0, s[8:11], 0 offen lds
 ; GFX942-NEXT:    v_mov_b32_e32 v0, s13
 ; GFX942-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x18
-; GFX942-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    s_barrier
 ; GFX942-NEXT:    ds_read_b32 v1, v0
 ; GFX942-NEXT:    v_mov_b32_e32 v0, 0
@@ -104,7 +104,7 @@ define amdgpu_kernel void @barrier_release(<4 x i32> inreg %rsrc,
 ; GFX942-TGSPLIT-NEXT:    buffer_load_dword v0, s[8:11], 0 offen lds
 ; GFX942-TGSPLIT-NEXT:    v_mov_b32_e32 v0, s13
 ; GFX942-TGSPLIT-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x18
-; GFX942-TGSPLIT-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX942-TGSPLIT-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-TGSPLIT-NEXT:    s_barrier
 ; GFX942-TGSPLIT-NEXT:    buffer_inv sc0
 ; GFX942-TGSPLIT-NEXT:    ds_read_b32 v1, v0

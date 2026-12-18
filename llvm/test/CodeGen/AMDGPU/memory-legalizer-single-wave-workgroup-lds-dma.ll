@@ -142,7 +142,7 @@ define void @lds_dma_wg_fence_release_single32(ptr addrspace(8) inreg %rsrc, ptr
 ; GFX9-NEXT:    s_mov_b32 m0, s20
 ; GFX9-NEXT:    s_nop 0
 ; GFX9-NEXT:    buffer_load_dword off, s[4:7], s8 lds
-; GFX9-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s20
 ; GFX9-NEXT:    ds_read_b32 v1, v0
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s20
@@ -172,7 +172,7 @@ define void @lds_dma_wg_fence_release_single32(ptr addrspace(8) inreg %rsrc, ptr
 ; GFX942-NEXT:    s_mov_b32 m0, s16
 ; GFX942-NEXT:    s_nop 0
 ; GFX942-NEXT:    buffer_load_dword off, s[0:3], s4 lds
-; GFX942-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    v_mov_b32_e32 v0, s16
 ; GFX942-NEXT:    ds_read_b32 v1, v0
 ; GFX942-NEXT:    v_mov_b32_e32 v0, s16
@@ -201,7 +201,7 @@ define void @lds_dma_wg_fence_release_single32(ptr addrspace(8) inreg %rsrc, ptr
 ; GFX10-NEXT:    s_mov_b32 s8, 0
 ; GFX10-NEXT:    s_mov_b32 m0, s20
 ; GFX10-NEXT:    buffer_load_dword off, s[4:7], s8 lds
-; GFX10-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX10-NEXT:    v_mov_b32_e32 v0, s20
 ; GFX10-NEXT:    ds_read_b32 v1, v0

@@ -275,6 +275,9 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
           HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
           HWEvents::NONE};
 
+  AMDGPU::Waitcnt resolveSoftWait(unsigned Imm,
+                                  const WaitcntBrackets &ScoreBrackets) const;
+
 public:
   using WaitcntGenerator::WaitcntGenerator;
   bool applyPreexistingWaitcnt(WaitcntBrackets &ScoreBrackets,
@@ -1765,6 +1768,35 @@ bool WaitcntGenerator::promoteSoftWaitCnt(MachineInstr *Waitcnt) const {
   return true;
 }
 
+AMDGPU::Waitcnt WaitcntGeneratorPreGFX12::resolveSoftWait(
+    unsigned Imm, const WaitcntBrackets &ScoreBrackets) const {
+  using AMDGPU::SoftWait;
+  auto Requests = static_cast<SoftWait>(Imm);
+  AMDGPU::Waitcnt Wait;
+  if (isUInt<16>(Imm))
+    Wait = AMDGPU::decodeWaitcnt(IV, Imm);
+  if (any(Requests & SoftWait::VMEM))
+    Wait.set(AMDGPU::LOAD_CNT, 0);
+  if (any(Requests & SoftWait::LGKM))
+    Wait.set(AMDGPU::DS_CNT, 0);
+  if (!OptNone) {
+    ScoreBrackets.simplifyWaitcnt(Wait);
+    ScoreBrackets.simplifyVmemInvOnlyWait(Wait);
+  }
+
+  if ((any(Requests & SoftWait::LDS) &&
+       ScoreBrackets.hasPendingEvent(HWEvents::LDS_ACCESS)) ||
+      (any(Requests & SoftWait::GDS) &&
+       ScoreBrackets.hasPendingEvent(HWEvents::GDS_ACCESS)))
+    Wait.set(AMDGPU::DS_CNT, 0);
+
+  if (any(Requests & SoftWait::LDS_DMA)) {
+    assert(ST.hasVMemToLDSLoad());
+    ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT, LDSDMA_BEGIN, Wait);
+  }
+  return Wait;
+}
+
 /// Combine consecutive S_WAITCNT and S_WAITCNT_VSCNT instructions that
 /// precede \p It and follow \p OldWaitcntInstr and apply any extra waits
 /// from \p Wait that were added by previous passes. Currently this pass
@@ -1796,53 +1828,27 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
     }
 
     unsigned Opcode = SIInstrInfo::getNonSoftWaitcntOpcode(II.getOpcode());
-    bool TrySimplify = Opcode != II.getOpcode() && !OptNone;
+    if (II.getOpcode() == AMDGPU::S_WAITCNT_soft) {
+      AMDGPU::Waitcnt Required =
+          resolveSoftWait(II.getOperand(0).getImm(), ScoreBrackets);
+      Wait = Wait.combined(Required);
+      // Keep unoptimized waits in place, before any following VSCNT.
+      if (OptNone && !WaitcntInstr && Required.hasWaitExceptStoreCnt())
+        WaitcntInstr = BuildMI(*II.getParent(), II, II.getDebugLoc(),
+                               TII.get(AMDGPU::S_WAITCNT))
+                           .addImm(AMDGPU::encodeWaitcnt(IV, Wait));
 
-    // Update required wait count. If this is a soft waitcnt (= it was added
-    // by an earlier pass), it may be entirely removed.
-    if (Opcode == AMDGPU::S_WAITCNT) {
-      unsigned IEnc = static_cast<unsigned>(II.getOperand(0).getImm());
-      AMDGPU::Waitcnt OldWait = AMDGPU::decodeWaitcnt(IV, IEnc);
-      if (TrySimplify) {
-        ScoreBrackets.simplifyWaitcnt(OldWait);
-        ScoreBrackets.simplifyVmemInvOnlyWait(OldWait);
-      }
-      Wait = Wait.combined(OldWait);
-
-      if (TrySimplify) {
-        // What a soft wait needs depends on the incoming state, which can
-        // still grow through a loop back edge. Keep it unchanged so later
-        // visits see the original request, let a hard wait carry what is
-        // needed now, and erase the soft wait once the fixpoint is reached.
-        DeferredErasures.insert(&II);
-      } else if (WaitcntInstr) {
-        // Merge consecutive waitcnt of the same type by erasing multiples.
-        DeferredErasures.erase(&II);
+      // A backedge can introduce pending accesses on a later visit.
+      DeferredErasures.insert(&II);
+    } else if (Opcode == AMDGPU::S_WAITCNT) {
+      Wait =
+          Wait.combined(AMDGPU::decodeWaitcnt(IV, II.getOperand(0).getImm()));
+      if (WaitcntInstr) {
         II.eraseFromParent();
         Modified = true;
       } else {
         WaitcntInstr = &II;
-        DeferredErasures.erase(&II);
       }
-    } else if (Opcode == AMDGPU::S_WAITCNT_lds_soft) {
-      if (ScoreBrackets.hasPendingEvent(HWEvents::LDS_ACCESS))
-        Wait.set(AMDGPU::DS_CNT, 0);
-      DeferredErasures.insert(&II);
-    } else if (Opcode == AMDGPU::S_WAITCNT_lds_direct) {
-      assert(ST.hasVMemToLDSLoad());
-      LLVM_DEBUG(dbgs() << "Processing S_WAITCNT_lds_direct: " << II
-                        << "Before: " << Wait << '\n';);
-      ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT, LDSDMA_BEGIN,
-                                           Wait);
-      LLVM_DEBUG(dbgs() << "After: " << Wait << '\n';);
-
-      // It is possible (but unlikely) that this is the only wait instruction,
-      // in which case, we exit this loop without a WaitcntInstr to consume
-      // `Wait`. But that works because `Wait` was passed in by reference, and
-      // the callee eventually calls createNewWaitcnt on it. We test this
-      // possibility in an articial MIR test since such a situation cannot be
-      // recreated by running the memory legalizer.
-      II.eraseFromParent();
     } else if (Opcode == AMDGPU::WAIT_ASYNCMARK) {
       unsigned N = static_cast<unsigned>(II.getOperand(0).getImm());
       LLVM_DEBUG(dbgs() << "Processing WAIT_ASYNCMARK: " << II << '\n';);
@@ -1853,6 +1859,7 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       assert(Opcode == AMDGPU::S_WAITCNT_VSCNT);
       assert(II.getOperand(0).getReg() == AMDGPU::SGPR_NULL);
 
+      bool TrySimplify = Opcode != II.getOpcode() && !OptNone;
       unsigned OldVSCnt = static_cast<unsigned>(
           TII.getNamedOperand(II, AMDGPU::OpName::simm16)->getImm());
       if (TrySimplify)
@@ -1861,7 +1868,7 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
                std::min(Wait.get(AMDGPU::STORE_CNT), OldVSCnt));
 
       if (TrySimplify) {
-        // See the S_WAITCNT case above.
+        // See the S_WAITCNT_soft case above.
         DeferredErasures.insert(&II);
       } else if (WaitcntVsCntInstr) {
         DeferredErasures.erase(&II);
@@ -1877,7 +1884,6 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
   if (WaitcntInstr) {
     Modified |= updateOperandIfDifferent(*WaitcntInstr, AMDGPU::OpName::simm16,
                                          AMDGPU::encodeWaitcnt(IV, Wait));
-    Modified |= promoteSoftWaitCnt(WaitcntInstr);
 
     ScoreBrackets.applyWaitcnt(Wait, AMDGPU::LOAD_CNT);
     ScoreBrackets.applyWaitcnt(Wait, AMDGPU::EXP_CNT);
@@ -2122,11 +2128,6 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
         Enc = AMDGPU::DepCtr::encodeFieldVaVdst(Enc, ~0u);
         deferDepctrUpdate(II, Enc);
       }
-    } else if (Opcode == AMDGPU::S_WAITCNT_lds_direct) {
-      // Architectures higher than GFX10 do not have direct loads to
-      // LDS, so no work required here yet.
-      II.eraseFromParent();
-      Modified = true;
     } else if (Opcode == AMDGPU::WAIT_ASYNCMARK) {
       // Update the Waitcnt, but don't erase the wait.asyncmark() itself. It
       // shows up in the assembly as a comment with the original parameter N.
@@ -3091,8 +3092,6 @@ static bool isWaitInstr(MachineInstr &Inst) {
           Inst.getOperand(0).getReg() == AMDGPU::SGPR_NULL) ||
          Opcode == AMDGPU::S_WAIT_LOADCNT_DSCNT ||
          Opcode == AMDGPU::S_WAIT_STORECNT_DSCNT ||
-         Opcode == AMDGPU::S_WAITCNT_lds_soft ||
-         Opcode == AMDGPU::S_WAITCNT_lds_direct ||
          Opcode == AMDGPU::WAIT_ASYNCMARK ||
          AMDGPU::counterTypeForInstr(Opcode).has_value();
 }

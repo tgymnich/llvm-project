@@ -14,12 +14,11 @@
 define amdgpu_kernel void @workgroup_acq_rel_fence_av_none() #0 {
 ; GFX90A-LABEL: workgroup_acq_rel_fence_av_none:
 ; GFX90A:       ; %bb.0: ; %entry
-; GFX90A-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX90A-NEXT:    s_endpgm
 ;
 ; GFX90A-TGSPLIT-LABEL: workgroup_acq_rel_fence_av_none:
 ; GFX90A-TGSPLIT:       ; %bb.0: ; %entry
-; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-TGSPLIT-NEXT:    s_endpgm
 ;
 ; GFX12-WGP-LABEL: workgroup_acq_rel_fence_av_none:
@@ -45,12 +44,12 @@ entry:
 define amdgpu_kernel void @cluster_seq_cst_fence_av_none() #0 {
 ; GFX90A-LABEL: cluster_seq_cst_fence_av_none:
 ; GFX90A:       ; %bb.0: ; %entry
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-NEXT:    s_endpgm
 ;
 ; GFX90A-TGSPLIT-LABEL: cluster_seq_cst_fence_av_none:
 ; GFX90A-TGSPLIT:       ; %bb.0: ; %entry
-; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-TGSPLIT-NEXT:    s_endpgm
 ;
 ; GFX12-WGP-LABEL: cluster_seq_cst_fence_av_none:
@@ -76,12 +75,12 @@ entry:
 define amdgpu_kernel void @agent_acquire_fence_av_none() #0 {
 ; GFX90A-LABEL: agent_acquire_fence_av_none:
 ; GFX90A:       ; %bb.0: ; %entry
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-NEXT:    s_endpgm
 ;
 ; GFX90A-TGSPLIT-LABEL: agent_acquire_fence_av_none:
 ; GFX90A-TGSPLIT:       ; %bb.0: ; %entry
-; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-TGSPLIT-NEXT:    s_endpgm
 ;
 ; GFX12-WGP-LABEL: agent_acquire_fence_av_none:
@@ -103,12 +102,12 @@ entry:
 define amdgpu_kernel void @agent_release_fence_av_none() #0 {
 ; GFX90A-LABEL: agent_release_fence_av_none:
 ; GFX90A:       ; %bb.0: ; %entry
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-NEXT:    s_endpgm
 ;
 ; GFX90A-TGSPLIT-LABEL: agent_release_fence_av_none:
 ; GFX90A-TGSPLIT:       ; %bb.0: ; %entry
-; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-TGSPLIT-NEXT:    s_endpgm
 ;
 ; GFX12-WGP-LABEL: agent_release_fence_av_none:
@@ -134,12 +133,12 @@ entry:
 define amdgpu_kernel void @system_seq_cst_fence_av_none() #0 {
 ; GFX90A-LABEL: system_seq_cst_fence_av_none:
 ; GFX90A:       ; %bb.0: ; %entry
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-NEXT:    s_endpgm
 ;
 ; GFX90A-TGSPLIT-LABEL: system_seq_cst_fence_av_none:
 ; GFX90A-TGSPLIT:       ; %bb.0: ; %entry
-; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX90A-TGSPLIT-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-TGSPLIT-NEXT:    s_endpgm
 ;
 ; GFX12-WGP-LABEL: system_seq_cst_fence_av_none:
