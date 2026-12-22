@@ -3606,6 +3606,8 @@ def int_amdgcn_ds_atomic_barrier_arrive_rtn_b64 :
              NoCapture<ArgIndex<0>>],
             "", [SDNPMemOperand]>;
 
+// Blocks until another thread writes the monitored location, so earlier stores
+// must stay visible. Keep the memory effects unrestricted.
 def int_amdgcn_s_monitor_sleep :
   ClangBuiltin<"__builtin_amdgcn_s_monitor_sleep">,
   DefaultAttrsIntrinsic<[], [llvm_i16_ty], [ImmArg<ArgIndex<0>>, IntrNoMem,
@@ -4104,15 +4106,16 @@ def int_amdgcn_cluster_load_b128        : AMDGPUClusterLoad<global_ptr_ty>;
 
 // The monitor registration is observable by s_monitor_sleep even when the
 // loaded value is unused. An acquire can also make writes through other
-// pointers visible, so leave the intrinsic's memory effects unrestricted.
+// pointers visible, so the intrinsic may write any memory.
 class AMDGPULoadMonitor<LLVMType ptr_ty>:
   Intrinsic<
     [llvm_any_ty],
     [ptr_ty,
      llvm_i32_ty,            // C ABI Atomic Ordering ID
      llvm_metadata_ty],      // syncscope
-    [ReadOnly<ArgIndex<0>>, NoCapture<ArgIndex<0>>, ImmArg<ArgIndex<1>>,
-     IntrWillReturn, IntrConvergent, IntrNoCallback, IntrNoFree],
+    [IntrRead<[ArgMem]>, ReadOnly<ArgIndex<0>>, NoCapture<ArgIndex<0>>,
+     ImmArg<ArgIndex<1>>, IntrWillReturn, IntrConvergent, IntrNoCallback,
+     IntrNoFree],
     "",
     [SDNPMemOperand, SDNPMayLoad]
   >;

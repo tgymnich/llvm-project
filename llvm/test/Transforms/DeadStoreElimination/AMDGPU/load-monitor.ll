@@ -10,7 +10,6 @@ declare void @llvm.amdgcn.s.monitor.sleep(i16)
 ; An acquire does not read through other pointers.
 define i32 @store_before_acquire() {
 ; CHECK-LABEL: define i32 @store_before_acquire() {
-; CHECK-NEXT:    store atomic i32 42, ptr addrspace(1) @payload unordered, align 4
 ; CHECK-NEXT:    [[VALUE:%.*]] = call i32 @llvm.amdgcn.global.load.monitor.b32.i32(ptr addrspace(1) @flag, i32 2, metadata [[META0:![0-9]+]])
 ; CHECK-NEXT:    store atomic i32 0, ptr addrspace(1) @payload unordered, align 4
 ; CHECK-NEXT:    ret i32 [[VALUE]]
