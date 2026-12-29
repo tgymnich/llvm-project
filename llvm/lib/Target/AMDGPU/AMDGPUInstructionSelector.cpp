@@ -3330,6 +3330,27 @@ bool AMDGPUInstructionSelector::selectG_GLOBAL_VALUE(
     DstReg, IsVGPR ? AMDGPU::VGPR_32RegClass : AMDGPU::SReg_32RegClass, *MRI);
 }
 
+bool AMDGPUInstructionSelector::selectG_BLOCK_ADDR(MachineInstr &I) const {
+  Register DstReg = I.getOperand(0).getReg();
+  const BlockAddress *BA = I.getOperand(1).getBlockAddress();
+  int64_t Offset = I.getOperand(1).getOffset();
+  MachineBasicBlock *BB = I.getParent();
+  const DebugLoc &DL = I.getDebugLoc();
+
+  if (STI.has64BitLiterals()) {
+    BuildMI(*BB, I, DL, TII.get(AMDGPU::SI_PC_ADD_REL_OFFSET64), DstReg)
+        .addBlockAddress(BA, Offset);
+  } else {
+    BuildMI(*BB, I, DL, TII.get(AMDGPU::SI_PC_ADD_REL_OFFSET), DstReg)
+        .addBlockAddress(BA, Offset, SIInstrInfo::MO_REL32_LO)
+        .addBlockAddress(BA, Offset, SIInstrInfo::MO_REL32_HI)
+        .setOperandDead(3); // Dead scc
+  }
+
+  I.eraseFromParent();
+  return RBI.constrainGenericRegister(DstReg, AMDGPU::SReg_64RegClass, *MRI);
+}
+
 bool AMDGPUInstructionSelector::selectG_PTRMASK(MachineInstr &I) const {
   Register DstReg = I.getOperand(0).getReg();
   Register SrcReg = I.getOperand(1).getReg();
@@ -4762,6 +4783,8 @@ bool AMDGPUInstructionSelector::select(MachineInstr &I) {
     return selectG_BRCOND(I);
   case TargetOpcode::G_GLOBAL_VALUE:
     return selectG_GLOBAL_VALUE(I);
+  case TargetOpcode::G_BLOCK_ADDR:
+    return selectG_BLOCK_ADDR(I);
   case TargetOpcode::G_PTRMASK:
     return selectG_PTRMASK(I);
   case TargetOpcode::G_EXTRACT_VECTOR_ELT:

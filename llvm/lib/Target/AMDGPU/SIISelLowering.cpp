@@ -10273,6 +10273,29 @@ buildPCRelGlobalAddress(SelectionDAG &DAG, const GlobalValue *GV,
   return DAG.getNode(AMDGPUISD::PC_ADD_REL_OFFSET, DL, PtrVT, PtrLo, PtrHi);
 }
 
+SDValue SITargetLowering::LowerBlockAddress(SDValue Op,
+                                            SelectionDAG &DAG) const {
+  const auto *BA = cast<BlockAddressSDNode>(Op);
+  SDLoc DL(Op);
+
+  SDValue Addr;
+  if (Subtarget->has64BitLiterals()) {
+    SDValue Ptr = DAG.getTargetBlockAddress(BA->getBlockAddress(), MVT::i64,
+                                            BA->getOffset());
+    Addr = DAG.getNode(AMDGPUISD::PC_ADD_REL_OFFSET64, DL, MVT::i64, Ptr);
+  } else {
+    SDValue PtrLo =
+        DAG.getTargetBlockAddress(BA->getBlockAddress(), MVT::i32,
+                                  BA->getOffset(), SIInstrInfo::MO_REL32_LO);
+    SDValue PtrHi =
+        DAG.getTargetBlockAddress(BA->getBlockAddress(), MVT::i32,
+                                  BA->getOffset(), SIInstrInfo::MO_REL32_HI);
+    Addr =
+        DAG.getNode(AMDGPUISD::PC_ADD_REL_OFFSET, DL, MVT::i64, PtrLo, PtrHi);
+  }
+  return DAG.getZExtOrTrunc(Addr, DL, Op.getValueType());
+}
+
 SDValue SITargetLowering::LowerGlobalAddress(AMDGPUMachineFunctionInfo *MFI,
                                              SDValue Op,
                                              SelectionDAG &DAG) const {
