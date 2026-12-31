@@ -6067,8 +6067,11 @@ bool AMDGPULegalizerInfo::legalizeFDIV16(MachineInstr &MI,
                  .setMIFlags(Flags);
   auto Quot = B.buildFMul(F32, LHSExt, Rcp, Flags);
   auto Err = B.buildFMA(F32, NegRHSExt, Quot, LHSExt, Flags);
-  // Either kind of multiply-add gives a correctly rounded result here.
-  if (ST.hasMadMacF32Insts())
+  // Either kind of multiply-add gives a correctly rounded result here, but
+  // G_FMAD would be split into two instructions if f32 denormals are enabled.
+  const SIMachineFunctionInfo *MFI = B.getMF().getInfo<SIMachineFunctionInfo>();
+  if (ST.hasMadMacF32Insts() &&
+      MFI->getMode().FP32Denormals == DenormalMode::getPreserveSign())
     Quot = B.buildFMAD(F32, Err, Rcp, Quot, Flags);
   else
     Quot = B.buildFMA(F32, Err, Rcp, Quot, Flags);

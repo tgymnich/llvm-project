@@ -65,8 +65,7 @@ define half @v_fdiv_f16(half %a, half %b) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX8-IEEE-NEXT:    v_mul_f32_e32 v5, v3, v4
 ; GFX8-IEEE-NEXT:    v_fma_f32 v2, -v2, v5, v3
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v2, v2, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
 ; GFX8-IEEE-NEXT:    s_setpc_b64 s[30:31]
@@ -92,8 +91,7 @@ define half @v_fdiv_f16(half %a, half %b) {
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX9-IEEE-NEXT:    v_mul_f32_e32 v5, v3, v4
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, -v2, v5, v3
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v2, v2, v5
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v5
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
 ; GFX9-IEEE-NEXT:    s_setpc_b64 s[30:31]
@@ -118,9 +116,8 @@ define half @v_fdiv_f16(half %a, half %b) {
 ; GFX10-IEEE-NEXT:    v_rcp_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v3, v0, v2, neg(0) op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v4, -v1, v3, v0 op_sel_hi:[1,0,1]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v2, v4, v2
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v2, v2, v3
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v3, v4, v2
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v3
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
 ; GFX10-IEEE-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -240,8 +237,7 @@ define half @v_fdiv_f16_contract(half %a, half %b) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX8-IEEE-NEXT:    v_mul_f32_e32 v5, v3, v4
 ; GFX8-IEEE-NEXT:    v_fma_f32 v2, -v2, v5, v3
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v2, v2, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
 ; GFX8-IEEE-NEXT:    s_setpc_b64 s[30:31]
@@ -375,8 +371,7 @@ define half @v_fdiv_f16_ulp25(half %a, half %b) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX8-IEEE-NEXT:    v_mul_f32_e32 v5, v3, v4
 ; GFX8-IEEE-NEXT:    v_fma_f32 v2, -v2, v5, v3
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v2, v2, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
 ; GFX8-IEEE-NEXT:    s_setpc_b64 s[30:31]
@@ -402,8 +397,7 @@ define half @v_fdiv_f16_ulp25(half %a, half %b) {
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX9-IEEE-NEXT:    v_mul_f32_e32 v5, v3, v4
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, -v2, v5, v3
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v2, v2, v5
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v5
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
 ; GFX9-IEEE-NEXT:    s_setpc_b64 s[30:31]
@@ -428,9 +422,8 @@ define half @v_fdiv_f16_ulp25(half %a, half %b) {
 ; GFX10-IEEE-NEXT:    v_rcp_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v3, v0, v2, neg(0) op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v4, -v1, v3, v0 op_sel_hi:[1,0,1]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v2, v4, v2
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v2, v2, v3
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v3, v4, v2
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v3
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
 ; GFX10-IEEE-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -897,26 +890,24 @@ define <2 x half> @v_fdiv_v2f16(<2 x half> %a, <2 x half> %b) {
 ; GFX8-IEEE:       ; %bb.0:
 ; GFX8-IEEE-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v2, v1
+; GFX8-IEEE-NEXT:    v_lshrrev_b32_e32 v3, 16, v1
+; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v6, v3
 ; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v4, v0
-; GFX8-IEEE-NEXT:    v_lshrrev_b32_e32 v6, 16, v1
-; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v7, v6
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v2
-; GFX8-IEEE-NEXT:    v_lshrrev_b32_e32 v3, 16, v0
-; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v8, v3
+; GFX8-IEEE-NEXT:    v_lshrrev_b32_e32 v7, 16, v0
+; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v8, v7
+; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v10, v6
 ; GFX8-IEEE-NEXT:    v_mul_f32_e32 v9, v4, v5
 ; GFX8-IEEE-NEXT:    v_fma_f32 v2, -v2, v9, v4
-; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v4, v7
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v5
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v2, v2, v9
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v5, v9
+; GFX8-IEEE-NEXT:    v_mul_f32_e32 v4, v8, v10
+; GFX8-IEEE-NEXT:    v_fma_f32 v5, -v6, v4, v8
+; GFX8-IEEE-NEXT:    v_fma_f32 v4, v5, v10, v4
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v5, v8, v4
-; GFX8-IEEE-NEXT:    v_fma_f32 v7, -v7, v5, v8
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v4, v7, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v4, v4, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v4, v4
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
+; GFX8-IEEE-NEXT:    v_div_fixup_f16 v1, v4, v3, v7
 ; GFX8-IEEE-NEXT:    v_mov_b32_e32 v2, 16
-; GFX8-IEEE-NEXT:    v_div_fixup_f16 v1, v4, v6, v3
 ; GFX8-IEEE-NEXT:    v_lshlrev_b32_sdwa v1, v2, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
 ; GFX8-IEEE-NEXT:    v_or_b32_sdwa v0, v0, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; GFX8-IEEE-NEXT:    s_setpc_b64 s[30:31]
@@ -960,10 +951,8 @@ define <2 x half> @v_fdiv_v2f16(<2 x half> %a, <2 x half> %b) {
 ; GFX9-IEEE-NEXT:    v_mul_f32_e32 v9, v6, v7
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, -v2, v8, v4
 ; GFX9-IEEE-NEXT:    v_fma_f32 v3, -v3, v9, v6
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v5
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v7
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v2, v2, v8
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v3, v3, v9
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v5, v8
+; GFX9-IEEE-NEXT:    v_fma_f32 v3, v3, v7, v9
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v2, v2, v1, v0
@@ -1004,12 +993,10 @@ define <2 x half> @v_fdiv_v2f16(<2 x half> %a, <2 x half> %b) {
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v5, v0, v3, neg(0) op_sel:[1,0,0] op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v6, -v1, v4, v0 op_sel_hi:[1,0,1]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v7, -v1, v5, v0 op_sel:[1,0,1] op_sel_hi:[1,0,1]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v2, v6, v2
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v3, v7, v3
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v2, v2, v4
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v3, v3, v5
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v4, v6, v2
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v5, v7, v3
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v4
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v5
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v2, v2, v1, v0
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v0, v3, v1, v0 op_sel:[0,1,1,0]
 ; GFX10-IEEE-NEXT:    v_pack_b32_f16 v0, v2, v0
@@ -1217,26 +1204,24 @@ define <2 x half> @v_fdiv_v2f16_ulp25(<2 x half> %a, <2 x half> %b) {
 ; GFX8-IEEE:       ; %bb.0:
 ; GFX8-IEEE-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v2, v1
+; GFX8-IEEE-NEXT:    v_lshrrev_b32_e32 v3, 16, v1
+; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v6, v3
 ; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v4, v0
-; GFX8-IEEE-NEXT:    v_lshrrev_b32_e32 v6, 16, v1
-; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v7, v6
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v2
-; GFX8-IEEE-NEXT:    v_lshrrev_b32_e32 v3, 16, v0
-; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v8, v3
+; GFX8-IEEE-NEXT:    v_lshrrev_b32_e32 v7, 16, v0
+; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v8, v7
+; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v10, v6
 ; GFX8-IEEE-NEXT:    v_mul_f32_e32 v9, v4, v5
 ; GFX8-IEEE-NEXT:    v_fma_f32 v2, -v2, v9, v4
-; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v4, v7
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v5
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v2, v2, v9
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v5, v9
+; GFX8-IEEE-NEXT:    v_mul_f32_e32 v4, v8, v10
+; GFX8-IEEE-NEXT:    v_fma_f32 v5, -v6, v4, v8
+; GFX8-IEEE-NEXT:    v_fma_f32 v4, v5, v10, v4
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v5, v8, v4
-; GFX8-IEEE-NEXT:    v_fma_f32 v7, -v7, v5, v8
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v4, v7, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v4, v4, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v4, v4
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v1, v0
+; GFX8-IEEE-NEXT:    v_div_fixup_f16 v1, v4, v3, v7
 ; GFX8-IEEE-NEXT:    v_mov_b32_e32 v2, 16
-; GFX8-IEEE-NEXT:    v_div_fixup_f16 v1, v4, v6, v3
 ; GFX8-IEEE-NEXT:    v_lshlrev_b32_sdwa v1, v2, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
 ; GFX8-IEEE-NEXT:    v_or_b32_sdwa v0, v0, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; GFX8-IEEE-NEXT:    s_setpc_b64 s[30:31]
@@ -1280,10 +1265,8 @@ define <2 x half> @v_fdiv_v2f16_ulp25(<2 x half> %a, <2 x half> %b) {
 ; GFX9-IEEE-NEXT:    v_mul_f32_e32 v9, v6, v7
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, -v2, v8, v4
 ; GFX9-IEEE-NEXT:    v_fma_f32 v3, -v3, v9, v6
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v5
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v7
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v2, v2, v8
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v3, v3, v9
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v5, v8
+; GFX9-IEEE-NEXT:    v_fma_f32 v3, v3, v7, v9
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v2, v2, v1, v0
@@ -1324,12 +1307,10 @@ define <2 x half> @v_fdiv_v2f16_ulp25(<2 x half> %a, <2 x half> %b) {
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v5, v0, v3, neg(0) op_sel:[1,0,0] op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v6, -v1, v4, v0 op_sel_hi:[1,0,1]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v7, -v1, v5, v0 op_sel:[1,0,1] op_sel_hi:[1,0,1]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v2, v6, v2
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v3, v7, v3
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v2, v2, v4
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v3, v3, v5
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v4, v6, v2
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v5, v7, v3
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v4
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v5
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v2, v2, v1, v0
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v0, v3, v1, v0 op_sel:[0,1,1,0]
 ; GFX10-IEEE-NEXT:    v_pack_b32_f16 v0, v2, v0
@@ -1467,10 +1448,8 @@ define <2 x half> @v_rcp_v2f16(<2 x half> %x) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v3
 ; GFX8-IEEE-NEXT:    v_fma_f32 v1, -v1, v4, 1.0
 ; GFX8-IEEE-NEXT:    v_fma_f32 v3, -v3, v5, 1.0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v5
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v3, v3, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v1, v1, v4, v4
+; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v1, v0, 1.0
@@ -1510,10 +1489,8 @@ define <2 x half> @v_rcp_v2f16(<2 x half> %x) {
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX9-IEEE-NEXT:    v_fma_f32 v1, -v1, v3, 1.0
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, -v2, v4, 1.0
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v2, v2, v4
+; GFX9-IEEE-NEXT:    v_fma_f32 v1, v1, v3, v3
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v4
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v1, v1, v0, 1.0
@@ -1549,10 +1526,8 @@ define <2 x half> @v_rcp_v2f16(<2 x half> %x) {
 ; GFX10-IEEE-NEXT:    v_rcp_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v4, -v0, v1, v3 op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v3, -v0, v2, v3 op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v4, v4, v1
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v2
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v1, v4, v1
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v2, v3, v2
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v1, v4, v1
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v2, v3, v2
 ; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v1, v1, v0, 1.0
@@ -1691,10 +1666,8 @@ define <2 x half> @v_neg_rcp_v2f16(<2 x half> %x) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v3
 ; GFX8-IEEE-NEXT:    v_fma_f32 v1, v1, v4, -1.0
 ; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, -1.0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v5
-; GFX8-IEEE-NEXT:    v_sub_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_sub_f32_e32 v3, v3, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v1, v1, v4, -v4
+; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, -v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v1, v0, -1.0
@@ -1734,10 +1707,8 @@ define <2 x half> @v_neg_rcp_v2f16(<2 x half> %x) {
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX9-IEEE-NEXT:    v_fma_f32 v1, v1, v3, -1.0
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, -1.0
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX9-IEEE-NEXT:    v_sub_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_sub_f32_e32 v2, v2, v4
+; GFX9-IEEE-NEXT:    v_fma_f32 v1, v1, v3, -v3
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, -v4
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v1, v1, v0, -1.0
@@ -1773,10 +1744,8 @@ define <2 x half> @v_neg_rcp_v2f16(<2 x half> %x) {
 ; GFX10-IEEE-NEXT:    v_rcp_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v4, v0, v1, v3 op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v3, v0, v2, v3 op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v4, v4, v1
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v2
-; GFX10-IEEE-NEXT:    v_sub_f32_e32 v1, v4, v1
-; GFX10-IEEE-NEXT:    v_sub_f32_e32 v2, v3, v2
+; GFX10-IEEE-NEXT:    v_fma_f32 v1, v4, v1, -v1
+; GFX10-IEEE-NEXT:    v_fma_f32 v2, v3, v2, -v2
 ; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v1, v1, v0, -1.0
@@ -1918,10 +1887,8 @@ define <2 x half> @v_rcp_v2f16_fabs(<2 x half> %x) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v3
 ; GFX8-IEEE-NEXT:    v_fma_f32 v1, -v1, v4, 1.0
 ; GFX8-IEEE-NEXT:    v_fma_f32 v3, -v3, v5, 1.0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v5
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v3, v3, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v1, v1, v4, v4
+; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v1, v0, 1.0
@@ -1963,10 +1930,8 @@ define <2 x half> @v_rcp_v2f16_fabs(<2 x half> %x) {
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX9-IEEE-NEXT:    v_fma_f32 v1, -v1, v3, 1.0
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, -v2, v4, 1.0
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v2, v2, v4
+; GFX9-IEEE-NEXT:    v_fma_f32 v1, v1, v3, v3
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v4
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v1, v1, v0, 1.0
@@ -2004,15 +1969,13 @@ define <2 x half> @v_rcp_v2f16_fabs(<2 x half> %x) {
 ; GFX10-IEEE-NEXT:    v_rcp_f32_e32 v3, v3
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v5, -|v0|, v2, v4 op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v0, -|v0|, v3, v4 op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v4, v5, v2
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v0, v0, v3
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v2, v4, v2
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v0, v0, v3
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v0
-; GFX10-IEEE-NEXT:    v_div_fixup_f16 v2, v2, v1, 1.0
-; GFX10-IEEE-NEXT:    v_div_fixup_f16 v0, v0, v1, 1.0 op_sel:[0,1,0,0]
-; GFX10-IEEE-NEXT:    v_pack_b32_f16 v0, v2, v0
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v2, v5, v2
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v3, v0, v3
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v3
+; GFX10-IEEE-NEXT:    v_div_fixup_f16 v0, v0, v1, 1.0
+; GFX10-IEEE-NEXT:    v_div_fixup_f16 v1, v2, v1, 1.0 op_sel:[0,1,0,0]
+; GFX10-IEEE-NEXT:    v_pack_b32_f16 v0, v0, v1
 ; GFX10-IEEE-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-FLUSH-LABEL: v_rcp_v2f16_fabs:
@@ -2150,10 +2113,8 @@ define <2 x half> @v_neg_rcp_v2f16_fabs(<2 x half> %x) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v3
 ; GFX8-IEEE-NEXT:    v_fma_f32 v1, v1, v4, -1.0
 ; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, -1.0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v5
-; GFX8-IEEE-NEXT:    v_sub_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_sub_f32_e32 v3, v3, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v1, v1, v4, -v4
+; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, -v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v1, v0, -1.0
@@ -2195,10 +2156,8 @@ define <2 x half> @v_neg_rcp_v2f16_fabs(<2 x half> %x) {
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX9-IEEE-NEXT:    v_fma_f32 v1, v1, v3, -1.0
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, -1.0
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX9-IEEE-NEXT:    v_sub_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_sub_f32_e32 v2, v2, v4
+; GFX9-IEEE-NEXT:    v_fma_f32 v1, v1, v3, -v3
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, -v4
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v1, v1, v0, -1.0
@@ -2236,10 +2195,8 @@ define <2 x half> @v_neg_rcp_v2f16_fabs(<2 x half> %x) {
 ; GFX10-IEEE-NEXT:    v_rcp_f32_e32 v3, v3
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v5, |v0|, v2, v4 op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v0, |v0|, v3, v4 op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v4, v5, v2
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v0, v0, v3
-; GFX10-IEEE-NEXT:    v_sub_f32_e32 v2, v4, v2
-; GFX10-IEEE-NEXT:    v_sub_f32_e32 v0, v0, v3
+; GFX10-IEEE-NEXT:    v_fma_f32 v2, v5, v2, -v2
+; GFX10-IEEE-NEXT:    v_fma_f32 v0, v0, v3, -v3
 ; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v2, v2, v1, -1.0
@@ -2553,10 +2510,8 @@ define <2 x half> @v_rcp_v2f16_ulp25(<2 x half> %x) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v3
 ; GFX8-IEEE-NEXT:    v_fma_f32 v1, -v1, v4, 1.0
 ; GFX8-IEEE-NEXT:    v_fma_f32 v3, -v3, v5, 1.0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v5
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v1, v1, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v3, v3, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v1, v1, v4, v4
+; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v1, v0, 1.0
@@ -2596,10 +2551,8 @@ define <2 x half> @v_rcp_v2f16_ulp25(<2 x half> %x) {
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX9-IEEE-NEXT:    v_fma_f32 v1, -v1, v3, 1.0
 ; GFX9-IEEE-NEXT:    v_fma_f32 v2, -v2, v4, 1.0
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v1, v1, v3
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v2, v2, v4
+; GFX9-IEEE-NEXT:    v_fma_f32 v1, v1, v3, v3
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v4
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v1, v1, v0, 1.0
@@ -2635,10 +2588,8 @@ define <2 x half> @v_rcp_v2f16_ulp25(<2 x half> %x) {
 ; GFX10-IEEE-NEXT:    v_rcp_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v4, -v0, v1, v3 op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v3, -v0, v2, v3 op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v4, v4, v1
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v2
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v1, v4, v1
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v2, v3, v2
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v1, v4, v1
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v2, v3, v2
 ; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
 ; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v1, v1, v0, 1.0
@@ -3014,8 +2965,7 @@ define amdgpu_ps i16 @s_fdiv_f16(i16 inreg %a.arg, i16 inreg %b.arg) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v2, v0
 ; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v1, v2
 ; GFX8-IEEE-NEXT:    v_fma_f32 v0, -v0, v3, v1
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v0, v0, v2
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v0, v0, v3
+; GFX8-IEEE-NEXT:    v_fma_f32 v0, v0, v2, v3
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; GFX8-IEEE-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v0, v1, s0
@@ -3043,8 +2993,7 @@ define amdgpu_ps i16 @s_fdiv_f16(i16 inreg %a.arg, i16 inreg %b.arg) {
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v2, v0
 ; GFX9-IEEE-NEXT:    v_mul_f32_e32 v3, v1, v2
 ; GFX9-IEEE-NEXT:    v_fma_f32 v0, -v0, v3, v1
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v0, v0, v2
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v0, v0, v3
+; GFX9-IEEE-NEXT:    v_fma_f32 v0, v0, v2, v3
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; GFX9-IEEE-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v0, v0, v1, s0
@@ -3071,9 +3020,8 @@ define amdgpu_ps i16 @s_fdiv_f16(i16 inreg %a.arg, i16 inreg %b.arg) {
 ; GFX10-IEEE-NEXT:    v_rcp_f32_e32 v0, v0
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v1, s0, v0, neg(0) op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v2, -s1, v1, s0 op_sel_hi:[1,0,1]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v0, v2, v0
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v0, v0, v1
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v1, v2, v0
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v1
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v0, v0, s1, s0
 ; GFX10-IEEE-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX10-IEEE-NEXT:    ; return to shader part epilog
@@ -3322,25 +3270,23 @@ define amdgpu_ps i32 @s_fdiv_v2f16(i32 inreg %a.arg, i32 inreg %b.arg) {
 ; GFX8-IEEE-LABEL: s_fdiv_v2f16:
 ; GFX8-IEEE:       ; %bb.0:
 ; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v0, s1
-; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v1, s0
 ; GFX8-IEEE-NEXT:    s_lshr_b32 s3, s1, 16
-; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v4, s3
+; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v3, s3
+; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v1, s0
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v2, v0
 ; GFX8-IEEE-NEXT:    s_lshr_b32 s2, s0, 16
-; GFX8-IEEE-NEXT:    v_mov_b32_e32 v3, s1
-; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v6, v4
+; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v6, s2
+; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v7, v3
 ; GFX8-IEEE-NEXT:    v_mul_f32_e32 v5, v1, v2
 ; GFX8-IEEE-NEXT:    v_fma_f32 v0, -v0, v5, v1
-; GFX8-IEEE-NEXT:    v_cvt_f32_f16_e32 v1, s2
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v0, v0, v2
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v0, v0, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v0, v0, v2, v5
+; GFX8-IEEE-NEXT:    v_mul_f32_e32 v1, v6, v7
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v1, v6
-; GFX8-IEEE-NEXT:    v_fma_f32 v1, -v4, v2, v1
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v6
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v1, v1, v2
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, -v3, v1, v6
+; GFX8-IEEE-NEXT:    v_fma_f32 v1, v2, v7, v1
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
-; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v0, v3, s0
+; GFX8-IEEE-NEXT:    v_mov_b32_e32 v4, s1
+; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v0, v4, s0
 ; GFX8-IEEE-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX8-IEEE-NEXT:    v_mov_b32_e32 v0, s3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v1, v0, s2
@@ -3384,25 +3330,23 @@ define amdgpu_ps i32 @s_fdiv_v2f16(i32 inreg %a.arg, i32 inreg %b.arg) {
 ; GFX9-IEEE-LABEL: s_fdiv_v2f16:
 ; GFX9-IEEE:       ; %bb.0:
 ; GFX9-IEEE-NEXT:    v_cvt_f32_f16_e32 v0, s1
-; GFX9-IEEE-NEXT:    v_cvt_f32_f16_e32 v1, s0
 ; GFX9-IEEE-NEXT:    s_lshr_b32 s3, s1, 16
-; GFX9-IEEE-NEXT:    v_cvt_f32_f16_e32 v4, s3
+; GFX9-IEEE-NEXT:    v_cvt_f32_f16_e32 v3, s3
+; GFX9-IEEE-NEXT:    v_cvt_f32_f16_e32 v1, s0
 ; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v2, v0
 ; GFX9-IEEE-NEXT:    s_lshr_b32 s2, s0, 16
-; GFX9-IEEE-NEXT:    v_mov_b32_e32 v3, s1
-; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v6, v4
+; GFX9-IEEE-NEXT:    v_cvt_f32_f16_e32 v6, s2
+; GFX9-IEEE-NEXT:    v_rcp_f32_e32 v7, v3
 ; GFX9-IEEE-NEXT:    v_mul_f32_e32 v5, v1, v2
 ; GFX9-IEEE-NEXT:    v_fma_f32 v0, -v0, v5, v1
-; GFX9-IEEE-NEXT:    v_cvt_f32_f16_e32 v1, s2
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v0, v0, v2
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v0, v0, v5
+; GFX9-IEEE-NEXT:    v_fma_f32 v0, v0, v2, v5
+; GFX9-IEEE-NEXT:    v_mul_f32_e32 v1, v6, v7
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v0
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v2, v1, v6
-; GFX9-IEEE-NEXT:    v_fma_f32 v1, -v4, v2, v1
-; GFX9-IEEE-NEXT:    v_mul_f32_e32 v1, v1, v6
-; GFX9-IEEE-NEXT:    v_add_f32_e32 v1, v1, v2
+; GFX9-IEEE-NEXT:    v_fma_f32 v2, -v3, v1, v6
+; GFX9-IEEE-NEXT:    v_fma_f32 v1, v2, v7, v1
 ; GFX9-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
-; GFX9-IEEE-NEXT:    v_div_fixup_f16 v0, v0, v3, s0
+; GFX9-IEEE-NEXT:    v_mov_b32_e32 v4, s1
+; GFX9-IEEE-NEXT:    v_div_fixup_f16 v0, v0, v4, s0
 ; GFX9-IEEE-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX9-IEEE-NEXT:    v_mov_b32_e32 v0, s3
 ; GFX9-IEEE-NEXT:    v_div_fixup_f16 v0, v1, v0, s2
@@ -3449,12 +3393,10 @@ define amdgpu_ps i32 @s_fdiv_v2f16(i32 inreg %a.arg, i32 inreg %b.arg) {
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v3, s3, v1, neg(0) op_sel_hi:[1,0,0]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v4, -s1, v2, s0 op_sel_hi:[1,0,1]
 ; GFX10-IEEE-NEXT:    v_fma_mix_f32 v5, -s2, v3, s3 op_sel_hi:[1,0,1]
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v0, v4, v0
-; GFX10-IEEE-NEXT:    v_mul_f32_e32 v1, v5, v1
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v0, v0, v2
-; GFX10-IEEE-NEXT:    v_add_f32_e32 v1, v1, v3
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v0
-; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v1
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v2, v4, v0
+; GFX10-IEEE-NEXT:    v_fmac_f32_e32 v3, v5, v1
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX10-IEEE-NEXT:    v_cvt_f16_f32_e32 v1, v3
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v0, v0, s1, s0
 ; GFX10-IEEE-NEXT:    v_div_fixup_f16 v1, v1, s2, s3
 ; GFX10-IEEE-NEXT:    v_readfirstlane_b32 s0, v0
@@ -3836,12 +3778,10 @@ define amdgpu_ps i32 @s_rsq_v2f16(i32 inreg %a.arg) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v4, v2
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v3
 ; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v4, -1.0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v4, -v4
 ; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, -1.0
-; GFX8-IEEE-NEXT:    v_sub_f32_e32 v2, v2, v4
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
-; GFX8-IEEE-NEXT:    v_sub_f32_e32 v3, v3, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, -v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v0, v2, v0, -1.0
 ; GFX8-IEEE-NEXT:    v_readfirstlane_b32 s0, v0
@@ -4874,10 +4814,8 @@ define <2 x half> @v_rsq_v2f16(<2 x half> %a) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v3
 ; GFX8-IEEE-NEXT:    v_fma_f32 v2, -v2, v4, 1.0
 ; GFX8-IEEE-NEXT:    v_fma_f32 v3, -v3, v5, 1.0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v5
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v2, v2, v4
-; GFX8-IEEE-NEXT:    v_add_f32_e32 v3, v3, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v4, v4
+; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v1, v2, v1, 1.0
@@ -5120,10 +5058,8 @@ define <2 x half> @v_neg_rsq_v2f16(<2 x half> %a) {
 ; GFX8-IEEE-NEXT:    v_rcp_f32_e32 v5, v3
 ; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v4, -1.0
 ; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, -1.0
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v2, v2, v4
-; GFX8-IEEE-NEXT:    v_mul_f32_e32 v3, v3, v5
-; GFX8-IEEE-NEXT:    v_sub_f32_e32 v2, v2, v4
-; GFX8-IEEE-NEXT:    v_sub_f32_e32 v3, v3, v5
+; GFX8-IEEE-NEXT:    v_fma_f32 v2, v2, v4, -v4
+; GFX8-IEEE-NEXT:    v_fma_f32 v3, v3, v5, -v5
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v2, v2
 ; GFX8-IEEE-NEXT:    v_cvt_f16_f32_e32 v3, v3
 ; GFX8-IEEE-NEXT:    v_div_fixup_f16 v1, v2, v1, -1.0
